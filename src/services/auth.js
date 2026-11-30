@@ -74,6 +74,9 @@ export function applyRBAC() {
         if (typeof window.initJurnalMetaFromUser === 'function') {
             window.initJurnalMetaFromUser();
         }
+        if (typeof window.syncUserNotifPrefs === 'function') {
+            window.syncUserNotifPrefs();
+        }
     }
 
     // Menu Profil User (Tampil di bottom nav & sidebar untuk semua user; Admin ke direktori, Mahasiswa ke profil sendiri)
@@ -358,6 +361,9 @@ export function logout() {
     document.documentElement.classList.remove('user-logged-in');
     state.currentUser = null;
     window.lastNotifiedCollabCount = 0;
+    if (typeof window.resetNotifPrefsOnLogout === 'function') {
+        window.resetNotifPrefsOnLogout();
+    }
     const loginScreen = document.getElementById('login-screen');
     if (loginScreen) loginScreen.style.display = 'flex';
     if (typeof window.navigateTo === 'function') window.navigateTo('/login');

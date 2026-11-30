@@ -15,6 +15,92 @@ let lastKnownTaskIds = new Set();
 let broadcastListenerActive = false;
 let tasksListenerActive = false;
 let messagingInstance = null;
+let liveBroadcastsList = [];
+let syncedNotifPrefs = {
+    dismissedIds: JSON.parse(localStorage.getItem('volabs_dismissed_notifs') || '[]'),
+    dismissedBefore: parseInt(localStorage.getItem('volabs_dismissed_notifs_time') || '0', 10) || 0
+};
+let activePrefsUnsubscribe = null;
+let activePrefsUserKey = '';
+let isInitialBroadcastSnapshot = true;
+let isInitialTaskSnapshot = true;
+let hasLoadedBroadcastsSnapshot = false;
+
+export function getUserNotifPrefKey() {
+    if (!state.currentUser) return '';
+    const raw = state.currentUser.username || state.currentUser.nim || state.currentUser.namaLengkap || '';
+    return String(raw).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+}
+
+export function syncUserNotifPrefs() {
+    const userKey = getUserNotifPrefKey();
+    if (!db || !userKey) return;
+    if (activePrefsUserKey === userKey && activePrefsUnsubscribe) return;
+
+    if (activePrefsUnsubscribe) {
+        try { activePrefsUnsubscribe(); } catch (e) {}
+        activePrefsUnsubscribe = null;
+    }
+    activePrefsUserKey = userKey;
+
+    try {
+        activePrefsUnsubscribe = db.collection('user_notif_prefs').doc(userKey).onSnapshot((doc) => {
+            if (doc.exists && doc.data()) {
+                const data = doc.data();
+                const remoteIds = Array.isArray(data.dismissedIds) ? data.dismissedIds : [];
+                const remoteBefore = Number(data.dismissedBefore || 0);
+                syncedNotifPrefs = {
+                    dismissedIds: remoteIds.slice(-300),
+                    dismissedBefore: remoteBefore
+                };
+                localStorage.setItem('volabs_dismissed_notifs', JSON.stringify(syncedNotifPrefs.dismissedIds));
+                localStorage.setItem('volabs_dismissed_notifs_time', String(syncedNotifPrefs.dismissedBefore));
+            } else {
+                syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0 };
+                localStorage.setItem('volabs_dismissed_notifs', '[]');
+                localStorage.setItem('volabs_dismissed_notifs_time', '0');
+            }
+            refreshNotificationCenterIfOpen();
+        }, (err) => console.log("Notif prefs sync notice:", err));
+    } catch (e) {
+        console.warn("syncUserNotifPrefs error:", e);
+    }
+}
+
+async function persistUserNotifPrefs() {
+    localStorage.setItem('volabs_dismissed_notifs', JSON.stringify(syncedNotifPrefs.dismissedIds.slice(-300)));
+    localStorage.setItem('volabs_dismissed_notifs_time', String(syncedNotifPrefs.dismissedBefore || 0));
+
+    const userKey = getUserNotifPrefKey();
+    if (db && userKey) {
+        try {
+            await db.collection('user_notif_prefs').doc(userKey).set({
+                dismissedIds: syncedNotifPrefs.dismissedIds.slice(-300),
+                dismissedBefore: syncedNotifPrefs.dismissedBefore || 0,
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+        } catch (e) {
+            console.warn("Persist user notif prefs notice:", e);
+        }
+    }
+}
+
+export function resetNotifPrefsOnLogout() {
+    if (activePrefsUnsubscribe) {
+        try { activePrefsUnsubscribe(); } catch (e) {}
+        activePrefsUnsubscribe = null;
+    }
+    activePrefsUserKey = '';
+    syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0 };
+    lastKnownTaskIds = new Set();
+    isInitialBroadcastSnapshot = true;
+    isInitialTaskSnapshot = true;
+    localStorage.removeItem('volabs_dismissed_notifs');
+    localStorage.removeItem('volabs_dismissed_notifs_time');
+    localStorage.removeItem('volabs_notified_task_ids');
+    localStorage.removeItem('volabs_seen_broadcasts');
+    updateNotificationBadges(0);
+}
 
 // Play sound safely
 export function playNotificationTone() {
@@ -361,41 +447,55 @@ export function listenToBroadcastAnnouncements() {
     if (!db || broadcastListenerActive) return;
     broadcastListenerActive = true;
 
-    // Listen only to broadcasts created after session start or within last 24h
-    const sessionStart = Date.now() - (60 * 1000); // 1 min buffer
     const seenBroadcasts = new Set(JSON.parse(localStorage.getItem('volabs_seen_broadcasts') || '[]'));
 
     db.collection('broadcasts')
         .orderBy('timestamp', 'desc')
-        .limit(15)
+        .limit(25)
         .onSnapshot((snapshot) => {
-            // JANGAN tampilkan notifikasi jika belum login
-            if (!state.currentUser) return;
+            const list = [];
+            snapshot.forEach(doc => {
+                list.push({ id: doc.id, ...doc.data() });
+            });
+            liveBroadcastsList = list;
 
-            snapshot.docChanges().forEach((change) => {
-                if (change.type === 'added') {
-                    const data = change.doc.data();
-                    const bId = change.doc.id;
-                    if (!seenBroadcasts.has(bId)) {
-                        seenBroadcasts.add(bId);
-                        localStorage.setItem('volabs_seen_broadcasts', JSON.stringify([...seenBroadcasts].slice(-50)));
+            if (state.currentUser) {
+                const dismissedSet = new Set(syncedNotifPrefs.dismissedIds || []);
+                const dismissedBefore = syncedNotifPrefs.dismissedBefore || 0;
+                const now = Date.now();
 
-                        // Only notify actively if reasonably recent
-                        if (data.timestamp && data.timestamp > sessionStart) {
-                            showInAppToast(
-                                `Pengumuman: ${data.judul || 'Informasi Penting'}`,
-                                `${data.pesan || ''}`,
-                                data.tipe === 'penting' ? 'warning' : 'info',
-                                () => showBroadcastModalDetail(data)
-                            );
-                            showBrowserNotification(`Pengumuman: ${data.judul || 'VoLabs PIPD'}`, {
-                                body: data.pesan || 'Buka aplikasi untuk melihat informasi lengkap.',
-                                data: { url: '/' }
-                            });
+                snapshot.docChanges().forEach((change) => {
+                    if (change.type === 'added') {
+                        const data = change.doc.data();
+                        const bId = change.doc.id;
+                        const bTime = data.timestamp || 0;
+                        const isDismissed = dismissedSet.has(bId) || (bTime > 0 && bTime <= dismissedBefore);
+
+                        if (!isDismissed && !seenBroadcasts.has(bId)) {
+                            seenBroadcasts.add(bId);
+                            localStorage.setItem('volabs_seen_broadcasts', JSON.stringify([...seenBroadcasts].slice(-50)));
+
+                            // Hanya tampilkan toast jika bukan initial snapshot ATAU baru dikirim < 20 detik terakhir
+                            if (!isInitialBroadcastSnapshot || (bTime && (now - bTime < 20000))) {
+                                showInAppToast(
+                                    `Pengumuman: ${data.judul || 'Informasi Penting'}`,
+                                    `${data.pesan || ''}`,
+                                    data.tipe === 'penting' ? 'warning' : 'info',
+                                    () => showBroadcastModalDetail(data)
+                                );
+                                showBrowserNotification(`Pengumuman: ${data.judul || 'VoLabs PIPD'}`, {
+                                    body: data.pesan || 'Buka aplikasi untuk melihat informasi lengkap.',
+                                    data: { url: '/' }
+                                });
+                            }
                         }
                     }
-                }
-            });
+                });
+            }
+
+            isInitialBroadcastSnapshot = false;
+            hasLoadedBroadcastsSnapshot = true;
+            refreshNotificationCenterIfOpen();
         }, (err) => console.log("Broadcast listener notice:", err));
 }
 
@@ -429,10 +529,16 @@ export function listenToStudioTaskAssignments() {
 
     db.collection('studio_tasks').onSnapshot((snapshot) => {
         const currentUser = state.currentUser;
-        if (!currentUser) return;
+        if (!currentUser) {
+            isInitialTaskSnapshot = false;
+            return;
+        }
         const currentName = (currentUser.namaLengkap || currentUser.nama || currentUser.username || '').toLowerCase().trim();
         const currentRole = (currentUser.role || '').toLowerCase();
         const isUserAdmin = currentRole.includes('admin') || currentRole.includes('dpl');
+        const dismissedSet = new Set(syncedNotifPrefs.dismissedIds || []);
+        const dismissedBefore = syncedNotifPrefs.dismissedBefore || 0;
+        const now = Date.now();
 
         snapshot.docChanges().forEach((change) => {
             const task = change.doc.data();
@@ -441,35 +547,38 @@ export function listenToStudioTaskAssignments() {
             if (taskId === 'ET-1001' || taskId === 'ET-1002') return;
 
             const assignedTo = (task.editorName || task.editor || task.assignedTo || '').toLowerCase().trim();
-            // Pengecekan ketat: Hanya milik volunteer yang bersangkutan
             const isForMe = assignedTo && (assignedTo === currentName || currentName.includes(assignedTo) || assignedTo.includes(currentName));
+            const taskTime = task.updatedAt ? new Date(task.updatedAt).getTime() : 0;
+            const notifEntryId = `task_${taskId}_${task.status}`;
+            const isAlreadyDismissed = dismissedSet.has(notifEntryId) || (taskTime > 0 && taskTime <= dismissedBefore);
 
-            if (change.type === 'added' && !lastKnownTaskIds.has(taskId)) {
-                lastKnownTaskIds.add(taskId);
-                localStorage.setItem('volabs_notified_task_ids', JSON.stringify([...lastKnownTaskIds].slice(-100)));
+            if (change.type === 'added') {
+                if (!lastKnownTaskIds.has(taskId)) {
+                    lastKnownTaskIds.add(taskId);
+                    localStorage.setItem('volabs_notified_task_ids', JSON.stringify([...lastKnownTaskIds].slice(-100)));
 
-                // HANYA munculkan notifikasi jika tugas ini ditujukan untuk user yang sedang login, ATAU user adalah Admin
-                // Volunteer lain yang TIDAK ditugaskan tidak boleh menerima notifikasi ini sama sekali!
-                if (isForMe || isUserAdmin) {
-                    const prefix = isForMe ? 'Penugasan Video Baru' : `Penugasan Video: ${task.editorName || task.editor || 'Volunteer'}`;
-                    const deadlineStr = task.deadline ? ` (Tenggat: ${task.deadline})` : '';
+                    // Pada initial load (login di device baru), JANGAN munculkan popup notif tugas lama
+                    const isBrandNew = !isInitialTaskSnapshot || (taskTime > 0 && (now - taskTime < 15000));
+                    if (isBrandNew && !isAlreadyDismissed && (isForMe || isUserAdmin)) {
+                        const prefix = isForMe ? 'Penugasan Video Baru' : `Penugasan Video: ${task.editorName || task.editor || 'Volunteer'}`;
+                        const deadlineStr = task.deadline ? ` (Tenggat: ${task.deadline})` : '';
 
-                    showInAppToast(
-                        prefix,
-                        `${task.judul || task.title || 'Materi Video'}${deadlineStr}`,
-                        'task',
-                        () => {
-                            if (window.switchView) window.switchView('studio-editor');
-                        }
-                    );
+                        showInAppToast(
+                            prefix,
+                            `${task.judul || task.title || 'Materi Video'}${deadlineStr}`,
+                            'task',
+                            () => {
+                                if (window.switchView) window.switchView('studio-editor');
+                            }
+                        );
 
-                    showBrowserNotification(prefix, {
-                        body: `${task.judul || 'Materi Video Baru'}${deadlineStr}`,
-                        data: { url: '/studio-editor' }
-                    });
+                        showBrowserNotification(prefix, {
+                            body: `${task.judul || 'Materi Video Baru'}${deadlineStr}`,
+                            data: { url: '/studio-editor' }
+                        });
+                    }
                 }
-            } else if (change.type === 'modified') {
-                // Notifikasi pembaruan status:
+            } else if (change.type === 'modified' && !isAlreadyDismissed) {
                 const statusLower = (task.status || '').toLowerCase();
                 const hasRev = statusLower.includes('revisi') || (task.revisi && task.revisi !== '-' && task.revisi.trim() !== '');
 
@@ -510,6 +619,9 @@ export function listenToStudioTaskAssignments() {
                 }
             }
         });
+
+        isInitialTaskSnapshot = false;
+        refreshNotificationCenterIfOpen();
     }, (err) => console.log("Studio task notification notice:", err));
 }
 
@@ -692,51 +804,38 @@ export function switchNotifTab(tab) {
     renderNotificationCenter();
 }
 
-export async function renderNotificationCenter() {
-    const container = document.getElementById('notif-center-list');
-    if (!container) return;
-
-    container.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">Memuat riwayat pemberitahuan...</div>';
-
+function buildActiveNotificationItems(broadcastDocs = null) {
     const currentUser = state.currentUser;
-    const currentName = currentUser ? (currentUser.namaLengkap || currentUser.nama || currentUser.username || '').toLowerCase().trim() : '';
-    const isAdmin = currentUser && (currentUser.role === 'Super Admin' || currentUser.role === 'Admin' || currentUser.role === 'DPL');
+    if (!currentUser) return [];
 
-    // Ambil daftar notifikasi lokal yang di-dismiss oleh user
-    const dismissedLocal = new Set(JSON.parse(localStorage.getItem('volabs_dismissed_notifs') || '[]'));
-    const dismissedTime = parseInt(localStorage.getItem('volabs_dismissed_notifs_time') || '0', 10);
+    const currentName = (currentUser.namaLengkap || currentUser.nama || currentUser.username || '').toLowerCase().trim();
+    const isAdmin = currentUser.role === 'Super Admin' || currentUser.role === 'Admin' || currentUser.role === 'DPL';
+
+    const dismissedLocal = new Set(syncedNotifPrefs.dismissedIds || []);
+    const dismissedTime = syncedNotifPrefs.dismissedBefore || 0;
 
     let notifItems = [];
+    const bcSource = Array.isArray(broadcastDocs) ? broadcastDocs : liveBroadcastsList;
 
-    // 1. Ambil Broadcast dari Firestore
-    if (db) {
-        try {
-            const bcSnap = await db.collection('broadcasts').orderBy('timestamp', 'desc').limit(25).get();
-            bcSnap.forEach(doc => {
-                const b = doc.data();
-                const bId = doc.id;
-                const bTime = b.timestamp || 0;
-                if (!dismissedLocal.has(bId) && bTime > dismissedTime) {
-                    notifItems.push({
-                        id: bId,
-                        type: 'broadcast',
-                        tipe: b.tipe || 'info',
-                        title: b.judul || 'Pengumuman Resmi',
-                        body: b.pesan || '',
-                        author: b.pengirim || 'Admin VoLabs',
-                        timestamp: b.timestamp || Date.now(),
-                        createdAt: b.createdAt || new Date().toISOString(),
-                        canAdminDelete: true,
-                        url: '/'
-                    });
-                }
+    bcSource.forEach(b => {
+        const bId = b.id;
+        const bTime = b.timestamp || 0;
+        if (!dismissedLocal.has(bId) && bTime > dismissedTime) {
+            notifItems.push({
+                id: bId,
+                type: 'broadcast',
+                tipe: b.tipe || 'info',
+                title: b.judul || 'Pengumuman Resmi',
+                body: b.pesan || '',
+                author: b.pengirim || 'Admin VoLabs',
+                timestamp: bTime || Date.now(),
+                createdAt: b.createdAt || new Date().toISOString(),
+                canAdminDelete: true,
+                url: '/'
             });
-        } catch (e) {
-            console.warn("Notice loading broadcasts for notif center:", e);
         }
-    }
+    });
 
-    // 2. Ambil Penugasan & Revisi Studio Video dari state/localStorage
     const tasks = state.allEditorTasks || JSON.parse(localStorage.getItem('volabs_editor_tasks') || '[]');
     tasks.forEach(task => {
         const assignedTo = (task.editor || task.assignedEditor || task.editorName || task.assignedTo || '').trim();
@@ -772,7 +871,7 @@ export async function renderNotificationCenter() {
                     title: taskTitle,
                     body: taskBody,
                     author: task.tipe || 'Studio Video',
-                    timestamp: task.updatedAt ? new Date(task.updatedAt).getTime() : Date.now(),
+                    timestamp: taskTime || Date.now(),
                     createdAt: task.updatedAt || new Date().toISOString(),
                     canAdminDelete: false,
                     url: '/studio-editor'
@@ -781,8 +880,52 @@ export async function renderNotificationCenter() {
         }
     });
 
-    // Urutkan dari yang paling baru
     notifItems.sort((a, b) => b.timestamp - a.timestamp);
+    return notifItems;
+}
+
+export function updateNotificationBadges(explicitCount = null) {
+    const count = explicitCount !== null ? explicitCount : buildActiveNotificationItems().length;
+    const hasUnread = count > 0 && Boolean(state.currentUser);
+    const badge = document.getElementById('header-notif-badge');
+    const navDot = document.getElementById('nav-notif-dot');
+    const mobDot = document.getElementById('mobile-notif-dot');
+    if (badge) badge.style.display = hasUnread ? 'block' : 'none';
+    if (navDot) navDot.style.display = hasUnread ? 'block' : 'none';
+    if (mobDot) mobDot.style.display = hasUnread ? 'block' : 'none';
+}
+
+export function refreshNotificationCenterIfOpen() {
+    updateNotificationBadges();
+    const modal = document.getElementById('modal-notif-center');
+    if (modal && (modal.classList.contains('active') || modal.style.display === 'flex')) {
+        renderNotificationCenter();
+    }
+}
+
+export async function renderNotificationCenter() {
+    const container = document.getElementById('notif-center-list');
+    if (!container) return;
+
+    const currentUser = state.currentUser;
+    const isAdmin = currentUser && (currentUser.role === 'Super Admin' || currentUser.role === 'Admin' || currentUser.role === 'DPL');
+
+    let bcList = liveBroadcastsList;
+    if (db && !hasLoadedBroadcastsSnapshot) {
+        try {
+            const bcSnap = await db.collection('broadcasts').orderBy('timestamp', 'desc').limit(25).get();
+            const fetched = [];
+            bcSnap.forEach(doc => fetched.push({ id: doc.id, ...doc.data() }));
+            liveBroadcastsList = fetched;
+            bcList = fetched;
+            hasLoadedBroadcastsSnapshot = true;
+        } catch (e) {
+            console.warn("Notice loading broadcasts for notif center:", e);
+        }
+    }
+
+    let notifItems = buildActiveNotificationItems(bcList);
+    updateNotificationBadges(notifItems.length);
 
     // Filter berdasarkan Tab
     if (currentNotifCenterTab === 'personal') {
@@ -857,28 +1000,29 @@ export function handleNotifItemClick(url) {
     closeNotificationCenterModal();
     if (url && typeof window.switchView === 'function') {
         const view = url.replace('/', '');
-        window.switchView(view || 'dasbor');
+        window.switchView(view || 'dashboard');
     }
 }
 
-// User menghapus notifikasi dari tampilannya sendiri
-export function dismissUserNotif(notifId, event) {
+// User menghapus notifikasi dari tampilannya sendiri (sinkron ke Firestore antar perangkat)
+export async function dismissUserNotif(notifId, event) {
     if (event) event.stopPropagation();
-    const dismissed = new Set(JSON.parse(localStorage.getItem('volabs_dismissed_notifs') || '[]'));
+    const dismissed = new Set(syncedNotifPrefs.dismissedIds || []);
     dismissed.add(notifId);
-    localStorage.setItem('volabs_dismissed_notifs', JSON.stringify([...dismissed].slice(-200)));
+    syncedNotifPrefs.dismissedIds = [...dismissed].slice(-300);
     renderNotificationCenter();
+    await persistUserNotifPrefs();
 }
 
-// Bersihkan semua tampilan notifikasi (Bagi Admin: Pilihan Hapus Global dari Server atau Bersihkan Tampilan)
+// Bersihkan semua tampilan notifikasi (Sinkron lintas perangkat via Firestore)
 export async function clearAllUserLocalNotifs() {
     const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
 
     if (window.showCustomDialog) {
         const dialogTitle = isAdmin ? "Hapus Seluruh Notifikasi" : "Bersihkan Riwayat Notifikasi";
         const dialogMsg = isAdmin
-            ? "Sebagai Admin, Anda dapat menghapus seluruh pengumuman dari database (terhapus di semua relawan) sekaligus membersihkan riwayat tugas dari tampilan. Lanjutkan?"
-            : "Apakah Anda yakin ingin membersihkan seluruh riwayat notifikasi dari tampilan perangkat Anda?";
+            ? "Sebagai Admin, Anda dapat menghapus seluruh pengumuman dari database (terhapus di semua relawan) sekaligus membersihkan riwayat tugas dari tampilan Anda. Lanjutkan?"
+            : "Apakah Anda yakin ingin membersihkan seluruh riwayat notifikasi? Penghapusan ini akan otomatis tersinkron di semua perangkat Anda.";
 
         const confirmed = await window.showCustomDialog({
             title: dialogTitle,
@@ -898,23 +1042,21 @@ export async function clearAllUserLocalNotifs() {
                 batch.delete(doc.ref);
             });
             await batch.commit();
+            liveBroadcastsList = [];
         } catch (e) {
             console.warn("Notice deleting all broadcasts from Firestore:", e);
         }
     }
 
-    // Dismiss semua ID yang ada di layar ke localStorage
-    const dismissed = new Set(JSON.parse(localStorage.getItem('volabs_dismissed_notifs') || '[]'));
-    const dismissedTime = Date.now();
-    localStorage.setItem('volabs_dismissed_notifs_time', String(dismissedTime));
-    localStorage.setItem('volabs_dismissed_notifs', JSON.stringify([...dismissed].slice(-300)));
+    syncedNotifPrefs.dismissedBefore = Date.now();
+    await persistUserNotifPrefs();
 
     renderNotificationCenter();
 
     if (window.showInAppToast) {
         window.showInAppToast(
             "Berhasil Dibersihkan",
-            isAdmin ? "Seluruh pengumuman sistem dan riwayat notifikasi telah dihapus." : "Riwayat notifikasi berhasil dibersihkan dari tampilan.",
+            isAdmin ? "Seluruh pengumuman sistem dan riwayat notifikasi telah dihapus secara real-time." : "Riwayat notifikasi berhasil dibersihkan dan disinkronkan.",
             "success"
         );
     }
@@ -1021,10 +1163,17 @@ export function initNotifications() {
     window.dismissUserNotif = dismissUserNotif;
     window.clearAllUserLocalNotifs = clearAllUserLocalNotifs;
     window.deleteBroadcastGlobal = deleteBroadcastGlobal;
+    window.syncUserNotifPrefs = syncUserNotifPrefs;
+    window.resetNotifPrefsOnLogout = resetNotifPrefsOnLogout;
+    window.refreshNotificationCenterIfOpen = refreshNotificationCenterIfOpen;
+    window.updateNotificationBadges = updateNotificationBadges;
 
     // Start background listeners
     listenToBroadcastAnnouncements();
     listenToStudioTaskAssignments();
+    if (state.currentUser) {
+        syncUserNotifPrefs();
+    }
 
     // Auto-prompt permission politely saat pertama kali web dibuka di Chrome/HP (sebelum install / login)
     if ('Notification' in window) {

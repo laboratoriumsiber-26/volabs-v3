@@ -137,9 +137,11 @@ export function setupFirebaseListeners() {
             });
             state.allEditorTasks = remoteTasks;
             localStorage.setItem('volabs_editor_tasks', JSON.stringify(remoteTasks));
-            if (state.currentView === 'studio-editor' && typeof window.renderStudioEditor === 'function') window.renderStudioEditor();
-            if (state.currentView === 'studio-upload' && typeof window.renderStudioUpload === 'function') window.renderStudioUpload();
-            if (state.currentView === 'pelaporan' && typeof window.renderPelaporan === 'function') window.renderPelaporan();
+            if (typeof window.renderStudioEditor === 'function') window.renderStudioEditor();
+            if (typeof window.renderStudioUpload === 'function') window.renderStudioUpload();
+            if (typeof window.renderPelaporan === 'function') window.renderPelaporan();
+            if (typeof window.renderDashboard === 'function') window.renderDashboard();
+            if (typeof window.refreshNotificationCenterIfOpen === 'function') window.refreshNotificationCenterIfOpen();
         }, (err) => console.log("Firestore studio tasks notice:", err));
 
         // 5. Sinkronisasi Real-time Absensi
@@ -162,6 +164,8 @@ export function setupFirebaseListeners() {
             if (typeof window.renderTodayAbsensiList === 'function') {
                 window.renderTodayAbsensiList(list);
             }
+            if (typeof window.renderAbsensi === 'function') window.renderAbsensi();
+            if (typeof window.renderDashboard === 'function') window.renderDashboard();
         }, (err) => console.log("Firestore absensi notice:", err));
 
         // 6. Sinkronisasi Real-time Jurnal KKN
@@ -184,6 +188,7 @@ export function setupFirebaseListeners() {
             if (typeof window.syncJurnalFromFirestore === 'function') {
                 window.syncJurnalFromFirestore(jurnals);
             }
+            if (typeof window.renderDashboard === 'function') window.renderDashboard();
         }, (err) => console.log("Firestore jurnal notice:", err));
 
         // 7. Sinkronisasi Real-time Bank Material & Aset RAW Video
@@ -193,7 +198,7 @@ export function setupFirebaseListeners() {
             list = list.filter(a => !dummyIds.includes(a.id) && !String(a.driveUrl || '').includes('sample-'));
             localStorage.setItem('volabs_aset_video_list', JSON.stringify(list));
             state.asetVideoList = list;
-            if (state.currentView === 'aset-video' && typeof window.renderAsetVideo === 'function') {
+            if (typeof window.renderAsetVideo === 'function') {
                 window.renderAsetVideo();
             }
         }, (err) => console.log("Firestore aset video notice:", err));
