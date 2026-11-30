@@ -120,6 +120,24 @@ export async function refreshData() {
     try {
         if (db) {
             try {
+                // 0. Sync Global Role Permissions (Uploader / Content Manager & Editor)
+                const [upDoc, edDoc] = await Promise.all([
+                    db.collection('app_settings').doc('uploaders').get(),
+                    db.collection('app_settings').doc('editors').get()
+                ]);
+                if (upDoc.exists && upDoc.data() && Array.isArray(upDoc.data().list)) {
+                    localStorage.setItem('volabs_uploaders_list', JSON.stringify(upDoc.data().list));
+                }
+                if (edDoc.exists && edDoc.data() && Array.isArray(edDoc.data().list)) {
+                    localStorage.setItem('volabs_editors_list', JSON.stringify(edDoc.data().list));
+                }
+                if (state.currentUser) {
+                    state.currentUser.isUploader = state.isCurrentUserUploader();
+                    state.currentUser.isEditor = state.isCurrentUserEditor();
+                    localStorage.setItem('volabs_user', JSON.stringify(state.currentUser));
+                    applyRBAC();
+                }
+
                 // 1. Sync Content Plans
                 const snap = await db.collection('content_plans').get();
                 const fbData = [];

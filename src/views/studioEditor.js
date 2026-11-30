@@ -255,14 +255,22 @@ export function renderStudioEditor() {
     const filterEditor = document.getElementById('filter-editor-person')?.value || 'ALL';
 
     const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+    const normName = (s) => (s || '').toLowerCase().replace(/['’`]/g, "'").replace(/\s+/g, ' ').trim();
+
+    const editorInfoNameEl = document.getElementById('editor-info-name');
+    if (editorInfoNameEl && state.currentUser) {
+        editorInfoNameEl.textContent = isAdmin
+            ? 'Semua Editor (Mode Admin)'
+            : (state.currentUser.namaLengkap || '-');
+    }
 
     const filtered = tasks.filter(t => {
         if (t.tipe !== targetTipe) return false;
         if (filterStatus !== 'ALL' && t.status !== filterStatus) return false;
 
         if (!isAdmin && state.currentUser) {
-            const myName = state.currentUser.namaLengkap.toLowerCase().trim();
-            const ed = (t.editor || t.assignedEditor || '').toLowerCase().trim();
+            const myName = normName(state.currentUser.namaLengkap);
+            const ed = normName(t.editor || t.assignedEditor || t.editorName);
             if (ed !== myName) return false;
         } else if (filterEditor !== 'ALL') {
             const ed = (t.editor || t.assignedEditor || '').trim();

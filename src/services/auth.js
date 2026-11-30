@@ -24,20 +24,38 @@ export function checkAuth() {
 }
 
 export function applyRBAC() {
+    const isAdmin = Boolean(state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL'));
+    const isEditor = state.isCurrentUserEditor();
+    const isUploader = state.isCurrentUserUploader();
+
     if (state.currentUser) {
+        state.currentUser.isEditor = isEditor;
+        state.currentUser.isUploader = isUploader;
+
         const fullName = state.currentUser.namaLengkap || state.currentUser.name || 'User';
         const firstName = fullName.split(' ')[0];
+
+        let roleDisplay = state.currentUser.role || 'Mahasiswa';
+        if (!isAdmin) {
+            const subRoles = [];
+            if (isEditor) subRoles.push('Editor');
+            if (isUploader) subRoles.push('Uploader');
+            if (subRoles.length > 0) {
+                roleDisplay = `${roleDisplay} · ${subRoles.join(' & ')}`;
+            }
+        }
+
         const uNama = document.getElementById('user-nama');
         const uRole = document.getElementById('user-role');
         const sbNama = document.getElementById('sidebar-user-nama');
         const sbRole = document.getElementById('sidebar-user-role');
         if (uNama) uNama.textContent = firstName;
-        if (uRole) uRole.textContent = state.currentUser.role;
+        if (uRole) uRole.textContent = roleDisplay;
         if (sbNama) sbNama.textContent = firstName;
-        if (sbRole) sbRole.textContent = state.currentUser.role;
+        if (sbRole) sbRole.textContent = roleDisplay;
 
         const absNamaField = document.getElementById("abs-nama");
-        const isUserAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+        const isUserAdmin = isAdmin;
         if (absNamaField) {
             if (isUserAdmin) {
                 absNamaField.value = '';
@@ -57,10 +75,6 @@ export function applyRBAC() {
             window.initJurnalMetaFromUser();
         }
     }
-
-    const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
-    const isEditor = state.isCurrentUserEditor();
-    const isUploader = state.isCurrentUserUploader();
 
     // Menu Profil User (Tampil di bottom nav & sidebar untuk semua user; Admin ke direktori, Mahasiswa ke profil sendiri)
     const navProfilUser = document.getElementById('nav-item-profil-user');

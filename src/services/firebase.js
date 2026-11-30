@@ -73,7 +73,7 @@ export function setupFirebaseListeners() {
     listenersInitialized = true;
 
     try {
-        // 1. Sinkronisasi Global Peran Uploader
+        // 1. Sinkronisasi Global Peran Uploader / Content Manager
         db.collection('app_settings').doc('uploaders').onSnapshot((doc) => {
             if (doc.exists && doc.data() && Array.isArray(doc.data().list)) {
                 const list = doc.data().list;
@@ -85,6 +85,8 @@ export function setupFirebaseListeners() {
                 }
                 if (state.currentView === 'profil-user' && typeof window.renderProfilUser === 'function') {
                     window.renderProfilUser();
+                } else if (state.currentView === 'profil-user-detail' && state.currentActiveProfilDetail && typeof window.updateModalProfilUploaderUI === 'function') {
+                    window.updateModalProfilUploaderUI(state.currentActiveProfilDetail.nama);
                 }
             }
         }, (err) => console.log("Firestore uploader listener notice:", err));
@@ -101,6 +103,8 @@ export function setupFirebaseListeners() {
                 }
                 if (state.currentView === 'profil-user' && typeof window.renderProfilUser === 'function') {
                     window.renderProfilUser();
+                } else if (state.currentView === 'profil-user-detail' && state.currentActiveProfilDetail && typeof window.updateModalProfilEditorUI === 'function') {
+                    window.updateModalProfilEditorUI(state.currentActiveProfilDetail.nama);
                 }
             }
         }, (err) => console.log("Firestore editor listener notice:", err));

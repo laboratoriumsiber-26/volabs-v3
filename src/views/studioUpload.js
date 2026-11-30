@@ -463,6 +463,10 @@ export function closeCreateUploadModal() {
 export const closeUploadModal = closeCreateUploadModal;
 
 export function getVideoEditorsList() {
+    const activeEditors = state.getEditorList();
+    if (Array.isArray(activeEditors) && activeEditors.length > 0) {
+        return activeEditors;
+    }
     const editors = [];
     Object.keys(dataVolunteer).forEach(name => {
         const item = dataVolunteer[name];

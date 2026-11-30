@@ -61,7 +61,12 @@ export const state = {
     // Helpers
     getUploaderList() {
         try {
-            return JSON.parse(localStorage.getItem('volabs_uploaders_list') || '[]');
+            const stored = localStorage.getItem('volabs_uploaders_list');
+            if (stored !== null) {
+                const parsed = JSON.parse(stored);
+                return Array.isArray(parsed) ? parsed : [];
+            }
+            return [];
         } catch (e) {
             return [];
         }
@@ -85,15 +90,15 @@ export const state = {
         if (this.currentUser.role === 'Super Admin' || this.currentUser.role === 'Admin' || this.currentUser.role === 'DPL') return true;
         const name = this.currentUser.namaLengkap || this.currentUser.name || '';
         const nim = this.currentUser.nim || this.currentUser.username || '';
-        if (this.isUserUploader(name) || (nim && this.isUserUploader(nim))) return true;
-        return this.currentUser.isUploader === true;
+        return Boolean(this.isUserUploader(name) || (nim && this.isUserUploader(nim)));
     },
 
     getEditorList() {
         try {
             const stored = localStorage.getItem('volabs_editors_list');
             if (stored !== null) {
-                return JSON.parse(stored);
+                const parsed = JSON.parse(stored);
+                return Array.isArray(parsed) ? parsed : [];
             }
             // Seed with default editors from dataVolunteer
             const defaultEditors = Object.keys(dataVolunteer).filter(name => {
@@ -125,7 +130,6 @@ export const state = {
         if (this.currentUser.role === 'Super Admin' || this.currentUser.role === 'Admin' || this.currentUser.role === 'DPL') return true;
         const name = this.currentUser.namaLengkap || this.currentUser.name || '';
         const nim = this.currentUser.nim || this.currentUser.username || '';
-        if (this.isUserEditor(name) || (nim && this.isUserEditor(nim))) return true;
-        return this.currentUser.isEditor === true;
+        return Boolean(this.isUserEditor(name) || (nim && this.isUserEditor(nim)));
     }
 };

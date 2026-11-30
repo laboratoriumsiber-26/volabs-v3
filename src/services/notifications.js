@@ -1006,6 +1006,7 @@ export async function testSendSelfPush() {
 
 // Global initialization
 export function initNotifications() {
+    window.showInAppToast = showInAppToast;
     window.testSendSelfPush = testSendSelfPush;
     window.requestNotificationPermission = requestNotificationPermission;
     window.openBroadcastModal = openBroadcastModal;

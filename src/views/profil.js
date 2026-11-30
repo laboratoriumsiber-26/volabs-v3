@@ -143,10 +143,20 @@ export const profilTemplate = `
                             <option value="5">Semester 5</option>
                             <option value="7">Semester 7</option>
                         </select>
+
+                        <select id="filter-profil-role" class="form-select" onchange="renderProfilUser()"
+                            style="flex: 1 1 auto; min-width: 0; font-size: 13px;">
+                            <option value="ALL">Semua Peran / Role</option>
+                            <option value="UPLOADER">Uploader / Content Manager</option>
+                            <option value="EDITOR">Editor Video (Aktif)</option>
+                            <option value="BOTH">Uploader & Editor</option>
+                            <option value="NONE">Relawan Reguler (Non-Studio)</option>
+                        </select>
                     </div>
 
-                    <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">
+                    <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
                         <span id="profil-user-counter-label">Menampilkan 46 user</span>
+                        <span id="profil-role-summary-label" style="color: var(--primary);"></span>
                     </div>
                 </div>
             </div>
@@ -163,12 +173,12 @@ export const profilTemplate = `
                         <tr>
                             <th style="width: 40px; text-align: center;">No</th>
                             <th>Mahasiswa / Identitas</th>
-                            <th>Divisi</th>
+                            <th>Divisi & Peran</th>
                             <th>Fakultas & Prodi</th>
                             <th style="width: 80px; text-align: center;">Semester</th>
                             <th style="width: 140px;">Kontak WhatsApp</th>
                             <th style="width: 140px;">Akun Login</th>
-                            <th style="width: 100px; text-align: center;">Aksi</th>
+                            <th style="width: 220px; text-align: center;">Toggle Role & Aksi</th>
                         </tr>
                     </thead>
                     <tbody id="profil-table-body">
@@ -299,15 +309,15 @@ export const profilTemplate = `
                         </div>
                     </div>
 
-                    <!-- Status Peran Uploader (Toggle Switch Native) -->
+                    <!-- Status Peran Uploader / Content Manager (Toggle Switch Native) -->
                     <div style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 0.9rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;">
                         <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <div style="font-size: 13px; font-weight: 700; color: var(--text-main);">Akses Peran: Uploader Studio</div>
+                            <div style="font-size: 13px; font-weight: 700; color: var(--text-main);">Akses Peran: Uploader / Content Manager (Studio Upload)</div>
                             <div id="modal-profil-uploader-status" style="display: flex; align-items: center;">
                                 <span class="badge-uploader-off">Nonaktif</span>
                             </div>
                         </div>
-                        <label class="toggle-switch-native" id="modal-profil-uploader-switch-container" title="Aktifkan / Nonaktifkan Peran Uploader" style="cursor: pointer;">
+                        <label class="toggle-switch-native toggle-uploader" id="modal-profil-uploader-switch-container" title="Aktifkan / Nonaktifkan Peran Uploader & Content Manager" style="cursor: pointer;">
                             <input type="checkbox" id="modal-profil-toggle-uploader-switch" onchange="handleModalToggleUploader(this.checked)">
                             <span class="toggle-slider-track"></span>
                         </label>
@@ -316,12 +326,12 @@ export const profilTemplate = `
                     <!-- Status Peran Editor (Toggle Switch Native) -->
                     <div style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 0.9rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;">
                         <div style="display: flex; flex-direction: column; gap: 4px;">
-                            <div style="font-size: 13px; font-weight: 700; color: var(--text-main);">Akses Peran: Editor Video Studio</div>
+                            <div style="font-size: 13px; font-weight: 700; color: var(--text-main);">Akses Peran: Editor Video (Studio Editor)</div>
                             <div id="modal-profil-editor-status" style="display: flex; align-items: center;">
                                 <span class="badge-uploader-off">Nonaktif</span>
                             </div>
                         </div>
-                        <label class="toggle-switch-native" id="modal-profil-editor-switch-container" title="Aktifkan / Nonaktifkan Peran Editor" style="cursor: pointer;">
+                        <label class="toggle-switch-native toggle-editor" id="modal-profil-editor-switch-container" title="Aktifkan / Nonaktifkan Peran Editor" style="cursor: pointer;">
                             <input type="checkbox" id="modal-profil-toggle-editor-switch" onchange="handleModalToggleEditor(this.checked)">
                             <span class="toggle-slider-track"></span>
                         </label>
@@ -409,6 +419,7 @@ export function renderProfilUser() {
     const filterDiv = document.getElementById('filter-profil-divisi')?.value || 'ALL';
     const filterFak = document.getElementById('filter-profil-fakultas')?.value || 'ALL';
     const filterSmt = document.getElementById('filter-profil-semester')?.value || 'ALL';
+    const filterRole = document.getElementById('filter-profil-role')?.value || 'ALL';
 
     const allUsers = Object.keys(dataVolunteer)
         .sort((a, b) => a.localeCompare(b, 'id'))
@@ -425,14 +436,30 @@ export function renderProfilUser() {
             div: item.div || '-',
             wa: item.wa || '-',
             email: item.email || '-',
-            tglLahir: item.tglLahir || '-'
+            tglLahir: item.tglLahir || '-',
+            isUp: state.isUserUploader(name),
+            isEd: state.isUserEditor(name)
         };
     });
 
+    const totalUpCount = allUsers.filter(u => u.isUp).length;
+    const totalEdCount = allUsers.filter(u => u.isEd).length;
+
     const filtered = allUsers.filter(u => {
-        if (filterDiv !== 'ALL' && u.div !== filterDiv) return false;
+        if (filterDiv !== 'ALL') {
+            if (filterDiv === 'Mentor') {
+                if (!u.div.toLowerCase().includes('mentor')) return false;
+            } else if (u.div !== filterDiv) {
+                return false;
+            }
+        }
         if (filterFak !== 'ALL' && u.fak !== filterFak) return false;
         if (filterSmt !== 'ALL' && String(u.smt) !== String(filterSmt)) return false;
+
+        if (filterRole === 'UPLOADER' && !u.isUp) return false;
+        if (filterRole === 'EDITOR' && !u.isEd) return false;
+        if (filterRole === 'BOTH' && (!u.isUp || !u.isEd)) return false;
+        if (filterRole === 'NONE' && (u.isUp || u.isEd)) return false;
 
         if (searchVal) {
             const matchName = u.nama.toLowerCase().includes(searchVal);
@@ -452,7 +479,10 @@ export function renderProfilUser() {
     if (countEl) countEl.textContent = `Menampilkan ${filtered.length} dari ${allUsers.length} profil volunteer`;
 
     const userCounterLabel = document.getElementById('profil-user-counter-label');
-    if (userCounterLabel) userCounterLabel.textContent = `Menampilkan ${filtered.length} user`;
+    if (userCounterLabel) userCounterLabel.textContent = `Menampilkan ${filtered.length} dari ${allUsers.length} user`;
+
+    const roleSummaryLabel = document.getElementById('profil-role-summary-label');
+    if (roleSummaryLabel) roleSummaryLabel.textContent = `(${totalUpCount} Uploader · ${totalEdCount} Editor Aktif)`;
 
     const cardsContainer = document.getElementById('profil-cards-container');
     if (cardsContainer) {
@@ -469,8 +499,9 @@ export function renderProfilUser() {
                 const initials = getInitials(u.nama);
                 const cleanWa = cleanWaForUrl(u.wa);
                 const waUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent('Halo ' + u.nama + ', kami dari Admin VoLabs PIPD...')}`;
-                const isUp = state.isUserUploader(u.nama);
-                const isEd = state.isUserEditor(u.nama);
+                const isUp = u.isUp;
+                const isEd = u.isEd;
+                const isDivEditor = u.div.toLowerCase().includes('editor');
                 const safeName = encodeURIComponent(u.nama);
                 return `
                     <div class="card profil-card" style="padding: 0; overflow: hidden; display: flex; flex-direction: column; position: relative;">
@@ -492,30 +523,37 @@ export function renderProfilUser() {
                                         </div>
                                     </div>
                                 </div>
-
-                                <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                                    <label class="toggle-switch-native toggle-switch-sm" style="margin: 0;" title="${isUp ? 'Nonaktifkan Uploader' : 'Aktifkan Uploader'}">
-                                        <input type="checkbox" ${isUp ? 'checked' : ''} onchange="window.toggleUploaderRoleSafe('${safeName}', this.checked)">
-                                        <span class="toggle-slider-track"></span>
-                                    </label>
-                                    <label class="toggle-switch-native toggle-switch-sm" style="margin: 0;" title="${isEd ? 'Nonaktifkan Editor' : 'Aktifkan Editor'}">
-                                        <input type="checkbox" ${isEd ? 'checked' : ''} onchange="window.toggleEditorRoleSafe('${safeName}', this.checked)">
-                                        <span class="toggle-slider-track"></span>
-                                    </label>
-                                </div>
                             </div>
 
-                            <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 0.75rem;">
+                            <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 0.65rem;">
                                 <span style="font-size: 11px; background: ${meta.bg}; color: ${meta.color}; border: 1px solid ${meta.border}; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
                                     ${u.div}
                                 </span>
-                                ${isUp ? '<span class="badge-role-uploader">Uploader</span>' : ''}
-                                ${isEd && !u.div.toLowerCase().includes('editor') ? '<span class="badge-role-editor">Editor</span>' : ''}
+                                ${isUp ? '<span class="badge-role-uploader">Uploader / CM</span>' : ''}
+                                ${isEd ? '<span class="badge-role-editor">Editor Aktif</span>' : (isDivEditor ? '<span class="badge-uploader-off">Editor: Nonaktif</span>' : '')}
                                 <span style="font-size: 11px; color: var(--text-muted); padding: 2px 4px; font-weight: 600;">${u.fak} &middot; Smt ${u.smt}</span>
                             </div>
 
-                            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 1rem; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4;">
+                            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 0.75rem; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4;">
                                 ${u.jur}
+                            </div>
+
+                            <!-- Kontrol Toggle Role (Uploader & Editor) -->
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 0.75rem;">
+                                <label class="role-toggle-pill" style="cursor: pointer;" title="${isUp ? 'Nonaktifkan Akses Studio Upload' : 'Aktifkan Akses Studio Upload (Uploader/Content Manager)'}">
+                                    <span style="color: ${isUp ? '#0284c7' : 'var(--text-muted)'};">Uploader</span>
+                                    <span class="toggle-switch-native toggle-switch-sm toggle-uploader" style="margin: 0;">
+                                        <input type="checkbox" ${isUp ? 'checked' : ''} onchange="window.toggleUploaderRoleSafe('${safeName}', this.checked)">
+                                        <span class="toggle-slider-track"></span>
+                                    </span>
+                                </label>
+                                <label class="role-toggle-pill" style="cursor: pointer;" title="${isEd ? 'Nonaktifkan Akses Studio Editor' : 'Aktifkan Akses Studio Editor'}">
+                                    <span style="color: ${isEd ? '#6366f1' : 'var(--text-muted)'};">Editor</span>
+                                    <span class="toggle-switch-native toggle-switch-sm toggle-editor" style="margin: 0;">
+                                        <input type="checkbox" ${isEd ? 'checked' : ''} onchange="window.toggleEditorRoleSafe('${safeName}', this.checked)">
+                                        <span class="toggle-slider-track"></span>
+                                    </span>
+                                </label>
                             </div>
 
                             <div style="display: flex; gap: 8px; margin-top: auto; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
@@ -545,8 +583,9 @@ export function renderProfilUser() {
                 const initials = getInitials(u.nama);
                 const cleanWa = cleanWaForUrl(u.wa);
                 const waUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent('Halo ' + u.nama + ', kami dari Admin VoLabs PIPD...')}`;
-                const isUp = state.isUserUploader(u.nama);
-                const isEd = state.isUserEditor(u.nama);
+                const isUp = u.isUp;
+                const isEd = u.isEd;
+                const isDivEditor = u.div.toLowerCase().includes('editor');
                 const safeName = encodeURIComponent(u.nama);
 
                 return `
@@ -568,8 +607,8 @@ export function renderProfilUser() {
                                 <span style="font-size: 11px; background: ${meta.bg}; color: ${meta.color}; border: 1px solid ${meta.border}; padding: 2px 6px; border-radius: 6px; font-weight: 700;">
                                     ${u.div}
                                 </span>
-                                ${isUp ? '<span class="badge-role-uploader">Up</span>' : ''}
-                                ${isEd && !u.div.toLowerCase().includes('editor') ? '<span class="badge-role-editor">Ed</span>' : ''}
+                                ${isUp ? '<span class="badge-role-uploader">Uploader</span>' : ''}
+                                ${isEd ? '<span class="badge-role-editor">Editor</span>' : (isDivEditor ? '<span class="badge-uploader-off">Ed: Off</span>' : '')}
                             </div>
                         </td>
                         <td>
@@ -590,14 +629,20 @@ export function renderProfilUser() {
                             <div style="font-size: 10px; color: var(--text-light);">Pass: ${u.password}</div>
                         </td>
                         <td style="text-align: center;">
-                            <div style="display: flex; gap: 6px; align-items: center; justify-content: center;">
-                                <label class="toggle-switch-native toggle-switch-sm" style="margin: 0;" title="${isUp ? 'Nonaktifkan Uploader' : 'Aktifkan Uploader'}">
-                                    <input type="checkbox" ${isUp ? 'checked' : ''} onchange="window.toggleUploaderRoleSafe('${safeName}', this.checked)">
-                                    <span class="toggle-slider-track"></span>
+                            <div style="display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: nowrap;">
+                                <label style="display: inline-flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;" title="${isUp ? 'Nonaktifkan Uploader' : 'Aktifkan Uploader'}">
+                                    <span style="font-size: 9px; font-weight: 700; color: ${isUp ? '#0284c7' : 'var(--text-muted)'};">Up</span>
+                                    <span class="toggle-switch-native toggle-switch-sm toggle-uploader" style="margin: 0;">
+                                        <input type="checkbox" ${isUp ? 'checked' : ''} onchange="window.toggleUploaderRoleSafe('${safeName}', this.checked)">
+                                        <span class="toggle-slider-track"></span>
+                                    </span>
                                 </label>
-                                <label class="toggle-switch-native toggle-switch-sm" style="margin: 0;" title="${isEd ? 'Nonaktifkan Editor' : 'Aktifkan Editor'}">
-                                    <input type="checkbox" ${isEd ? 'checked' : ''} onchange="window.toggleEditorRoleSafe('${safeName}', this.checked)">
-                                    <span class="toggle-slider-track"></span>
+                                <label style="display: inline-flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;" title="${isEd ? 'Nonaktifkan Editor' : 'Aktifkan Editor'}">
+                                    <span style="font-size: 9px; font-weight: 700; color: ${isEd ? '#6366f1' : 'var(--text-muted)'};">Ed</span>
+                                    <span class="toggle-switch-native toggle-switch-sm toggle-editor" style="margin: 0;">
+                                        <input type="checkbox" ${isEd ? 'checked' : ''} onchange="window.toggleEditorRoleSafe('${safeName}', this.checked)">
+                                        <span class="toggle-slider-track"></span>
+                                    </span>
                                 </label>
                                 <button type="button" class="btn-primary" style="padding: 5px 10px; font-size: 11px; border-radius: var(--radius-md);" onclick="window.openDetailProfilSafe('${safeName}')">
                                     Detail
@@ -720,7 +765,16 @@ export function openDetailProfilModal(userName, triggerNavigate = true) {
     if (nimEl) nimEl.textContent = currentActiveProfilDetail.nim;
     const divBadgeEl = document.getElementById('modal-profil-div-badge');
     if (divBadgeEl) {
-        divBadgeEl.textContent = isAdmin ? 'Administrator' : currentActiveProfilDetail.div;
+        if (isAdmin && isSelf) {
+            divBadgeEl.textContent = 'Administrator Sistem';
+        } else {
+            const roles = [];
+            if (state.isUserUploader(resolvedName)) roles.push('Uploader / Content Manager');
+            if (state.isUserEditor(resolvedName)) roles.push('Editor Video');
+            divBadgeEl.textContent = roles.length > 0
+                ? `${currentActiveProfilDetail.div} · ${roles.join(' & ')}`
+                : currentActiveProfilDetail.div;
+        }
     }
 
     const userValEl = document.getElementById('modal-profil-user-val');
@@ -965,11 +1019,20 @@ export async function toggleUploaderRole(userName, newStatus) {
             updateModalProfilUploaderUI(currentActiveProfilDetail.nama);
         }
     }
-    showCustomDialog({
-        title: "Peran Uploader Diperbarui",
-        message: `Peran Uploader untuk ${userName} berhasil ${newStatus ? 'diaktifkan' : 'dinonaktifkan'}.`,
-        confirmText: "OK"
-    });
+    const statusText = newStatus ? 'diaktifkan (Menu Studio Upload tersedia)' : 'dinonaktifkan';
+    if (typeof window.showInAppToast === 'function') {
+        window.showInAppToast(
+            'Peran Uploader Diperbarui',
+            `${userName}: Uploader / Content Manager ${statusText}.`,
+            newStatus ? 'success' : 'info'
+        );
+    } else {
+        showCustomDialog({
+            title: "Peran Uploader Diperbarui",
+            message: `Peran Uploader / Content Manager untuk ${userName} berhasil ${statusText}.`,
+            confirmText: "OK"
+        });
+    }
 }
 
 export function updateModalProfilUploaderUI(userName) {
@@ -978,7 +1041,7 @@ export function updateModalProfilUploaderUI(userName) {
     const switchEl = document.getElementById('modal-profil-toggle-uploader-switch');
     if (statusEl) {
         statusEl.innerHTML = isUp 
-            ? '<span class="badge-role-uploader">Aktif</span>' 
+            ? '<span class="badge-role-uploader">Aktif (Menu Upload Terbuka)</span>' 
             : '<span class="badge-uploader-off">Nonaktif</span>';
     }
     if (switchEl) {
@@ -1037,11 +1100,20 @@ export async function toggleEditorRole(userName, newStatus) {
             updateModalProfilEditorUI(currentActiveProfilDetail.nama);
         }
     }
-    showCustomDialog({
-        title: "Peran Editor Diperbarui",
-        message: `Peran Editor untuk ${userName} berhasil ${newStatus ? 'diaktifkan' : 'dinonaktifkan'}.`,
-        confirmText: "OK"
-    });
+    const statusText = newStatus ? 'diaktifkan (Menu Studio Editor tersedia)' : 'dinonaktifkan';
+    if (typeof window.showInAppToast === 'function') {
+        window.showInAppToast(
+            'Peran Editor Diperbarui',
+            `${userName}: Editor Video ${statusText}.`,
+            newStatus ? 'success' : 'info'
+        );
+    } else {
+        showCustomDialog({
+            title: "Peran Editor Diperbarui",
+            message: `Peran Editor untuk ${userName} berhasil ${statusText}.`,
+            confirmText: "OK"
+        });
+    }
 }
 
 export function updateModalProfilEditorUI(userName) {
@@ -1050,7 +1122,7 @@ export function updateModalProfilEditorUI(userName) {
     const switchEl = document.getElementById('modal-profil-toggle-editor-switch');
     if (statusEl) {
         statusEl.innerHTML = isEd 
-            ? '<span class="badge-role-editor" style="background: rgba(139, 92, 246, 0.15); color: #8b5cf6; border: 1px solid rgba(139, 92, 246, 0.3); font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 700;">Aktif</span>' 
+            ? '<span class="badge-role-editor">Aktif (Menu Studio Editor Terbuka)</span>' 
             : '<span class="badge-uploader-off">Nonaktif</span>';
     }
     if (switchEl) {
@@ -1113,7 +1185,7 @@ export function initProfil() {
     const btnClose = document.getElementById('btn-close-detail-profil');
     if (btnClose) btnClose.addEventListener('click', closeDetailProfilModal);
 
-    ['search-profil-input', 'search-profil', 'filter-profil-divisi', 'filter-profil-fakultas', 'filter-profil-semester'].forEach(id => {
+    ['search-profil-input', 'search-profil', 'filter-profil-divisi', 'filter-profil-fakultas', 'filter-profil-semester', 'filter-profil-role'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', renderProfilUser);
     });

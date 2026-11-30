@@ -112,7 +112,7 @@ export const dasborTemplate = `
                 </div>
 
                 <!-- 2. Studio Video Editing -->
-                <div class="stat-card" onclick="switchView('studio-editor')" style="cursor: pointer;">
+                <div class="stat-card" onclick="(state.isCurrentUserEditor() ? switchView('studio-editor') : (state.isCurrentUserUploader() ? switchView('studio-upload') : switchView('aset-video')))" style="cursor: pointer;">
                     <div class="stat-header">
                         <span class="stat-title">Editing Video</span>
                         <div class="stat-icon" style="color: #6366f1;">
@@ -395,8 +395,8 @@ export function renderDashboard() {
     const processKonten = totalKonten - pubKonten;
 
     const totalEditorTasks = (state.allEditorTasks || []).length;
-    const doneEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Selesai").length;
-    const processEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Sedang Diedit" || t.status === "Siap Direview" || t.status === "Perlu Revisi").length;
+    const doneEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Selesai" || t.status === "Disetujui").length;
+    const processEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Sedang Dikerjakan" || t.status === "Sedang Diedit" || t.status === "Menunggu Review Admin" || t.status === "Siap Direview" || t.status === "Perlu Revisi" || t.status === "Revisi").length;
 
     const totalAbsensi = (state.absensiList || []).length;
     const totalJurnal = (state.allJurnalDataAdmin || []).length;
@@ -477,16 +477,16 @@ export function renderDashboard() {
     // ==========================================
     const editorCounts = {
         "Selesai": doneEditorTasks,
-        "Sedang Diedit": (state.allEditorTasks || []).filter(t => t.status === "Sedang Diedit").length,
-        "Siap Direview": (state.allEditorTasks || []).filter(t => t.status === "Siap Direview").length,
-        "Perlu Revisi": (state.allEditorTasks || []).filter(t => t.status === "Perlu Revisi").length,
+        "Sedang Dikerjakan": (state.allEditorTasks || []).filter(t => t.status === "Sedang Dikerjakan" || t.status === "Sedang Diedit").length,
+        "Menunggu Review Admin": (state.allEditorTasks || []).filter(t => t.status === "Menunggu Review Admin" || t.status === "Siap Direview").length,
+        "Perlu Revisi": (state.allEditorTasks || []).filter(t => t.status === "Perlu Revisi" || t.status === "Revisi").length,
         "Belum Dikerjakan": (state.allEditorTasks || []).filter(t => t.status === "Belum Dikerjakan" || !t.status).length
     };
 
     const editorStatusColors = {
         "Selesai": "#10b981",
-        "Sedang Diedit": "#3b82f6",
-        "Siap Direview": "#f59e0b",
+        "Sedang Dikerjakan": "#3b82f6",
+        "Menunggu Review Admin": "#f59e0b",
         "Perlu Revisi": "#ef4444",
         "Belum Dikerjakan": "#64748b"
     };

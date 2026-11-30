@@ -1116,6 +1116,30 @@
             transform: translateX(16px);
         }
 
+        .toggle-switch-native.toggle-uploader input:checked + .toggle-slider-track {
+            background-color: #0ea5e9;
+            border-color: #0ea5e9;
+        }
+
+        .toggle-switch-native.toggle-editor input:checked + .toggle-slider-track {
+            background-color: #6366f1;
+            border-color: #6366f1;
+        }
+
+        .role-toggle-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 4px 8px;
+            border-radius: 8px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
         /* Clean Role & Status Badges (No noisy emojis) */
         .badge-role-uploader {
             display: inline-flex;
@@ -1125,9 +1149,9 @@
             font-size: 11px;
             font-weight: 700;
             letter-spacing: 0.2px;
-            background: rgba(188, 48, 95, 0.12);
-            color: var(--primary);
-            border: 1px solid rgba(188, 48, 95, 0.25);
+            background: rgba(14, 165, 233, 0.12);
+            color: #0284c7;
+            border: 1px solid rgba(14, 165, 233, 0.3);
         }
 
         .badge-role-editor {
@@ -1138,9 +1162,9 @@
             font-size: 11px;
             font-weight: 700;
             letter-spacing: 0.2px;
-            background: rgba(139, 92, 246, 0.12);
-            color: #8b5cf6;
-            border: 1px solid rgba(139, 92, 246, 0.25);
+            background: rgba(99, 102, 241, 0.12);
+            color: #6366f1;
+            border: 1px solid rgba(99, 102, 241, 0.3);
         }
 
         .badge-uploader-off {
