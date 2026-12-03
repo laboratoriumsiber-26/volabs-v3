@@ -356,7 +356,10 @@ export async function handleLogin(e) {
     }
 }
 
-export function logout() {
+export async function logout() {
+    if (typeof window.unbindDeviceTokenOnLogout === 'function') {
+        try { await window.unbindDeviceTokenOnLogout(); } catch (e) {}
+    }
     localStorage.removeItem('volabs_user');
     document.documentElement.classList.remove('user-logged-in');
     state.currentUser = null;

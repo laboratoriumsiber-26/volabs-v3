@@ -311,32 +311,28 @@ export async function saveStudioTask(task) {
                     const adminTokens = [];
 
                     snap.forEach(doc => {
+                        if (doc.id.startsWith('anon_')) return;
                         const u = doc.data();
-                        if (u && u.fcmToken && String(u.fcmToken).length > 20) {
+                        if (u && u.isLoggedIn !== false && u.fcmToken && String(u.fcmToken).length > 20) {
                             const uNama = normalize(u.nama);
                             const uUser = normalize(u.username);
                             const uNim = normalize(u.nim);
                             const uRole = (u.role || '').toLowerCase();
                             const docId = normalize(doc.id);
 
-                            // Pengecekan token editor yang 100% tepat:
-                            // 1. Nama lengkap cocok persis
-                            // 2. NIM / username cocok persis dengan NIM editor
-                            // 3. Document ID Firestore sama dengan NIM / Nama editor
-                            // 4. Suku kata nama saling mencakup (panjang >= 5)
+                            // Pengecekan ketat token editor yang ditugaskan (TIDAK bocor ke volunteer lain)
                             const isExactEditor = targetClean && (
                                 uNama === targetClean ||
                                 (targetNim && (uUser === targetNim || uNim === targetNim || docId === targetNim)) ||
                                 uUser === targetClean ||
-                                docId === targetClean ||
-                                (targetClean.length >= 5 && (uNama.includes(targetClean) || targetClean.includes(uNama)))
+                                docId === targetClean
                             );
 
                             if (isExactEditor) {
                                 editorTokens.push(u.fcmToken);
                             }
 
-                            // Cek token admin
+                            // Cek token admin / DPL
                             if (uRole.includes('admin') || uRole.includes('dpl') || uUser === 'admin' || docId === 'admin') {
                                 adminTokens.push(u.fcmToken);
                             }
@@ -351,52 +347,42 @@ export async function saveStudioTask(task) {
                     let pushBody = `Tugas baru "${task.judul || 'Materi Video'}" telah ditugaskan kepada Anda.`;
 
                     if (statusLower.includes('menunggu') || statusLower.includes('review')) {
-                        // Notifikasi ke Admin: Ada hasil edit yang siap direview
+                        // Notifikasi KHUSUS ke Admin: Ada hasil edit yang siap direview
                         targetTokens = adminTokens;
                         pushTitle = `Hasil Video Masuk: ${targetEditor}`;
                         pushBody = `${targetEditor} telah mengirimkan hasil edit video "${task.judul || 'Video'}" untuk direview.`;
                     } else if (hasRevisionWord) {
-                        // Notifikasi ke Editor: Ada catatan revisi dari Admin
+                        // Notifikasi KHUSUS ke Editor: Ada catatan revisi dari Admin
                         targetTokens = editorTokens;
                         const revDetail = [task.revisi && task.revisi !== '-' ? task.revisi : '', task.note].filter(Boolean).join(': ');
                         pushTitle = `Perlu Revisi Video: ${targetEditor}`;
                         pushBody = `Materi "${task.judul || 'Video'}" ada revisi: ${revDetail || 'Silakan periksa detail revisi di aplikasi.'}`;
                     } else if (statusLower.includes('selesai') || statusLower.includes('setuju') || statusLower.includes('approved')) {
-                        // Notifikasi ke Editor: Video disetujui / selesai
+                        // Notifikasi KHUSUS ke Editor: Video disetujui / selesai
                         targetTokens = editorTokens;
                         pushTitle = `Video Selesai & Disetujui!`;
                         pushBody = `Selamat! Video "${task.judul || 'Video'}" yang Anda edit telah disetujui oleh Admin.`;
                     } else if (statusLower.includes('sedang')) {
-                        // Sedang dikerjakan -> beri info ke admin
+                        // Sedang dikerjakan -> beri info KHUSUS ke admin
                         targetTokens = adminTokens;
                         pushTitle = `Update Status: ${targetEditor}`;
                         pushBody = `${targetEditor} sedang mengerjakan video "${task.judul || 'Video'}".`;
                     } else {
-                        // Status default penugasan awal -> ke Editor
+                        // Status default penugasan awal -> KHUSUS ke Editor
                         targetTokens = editorTokens;
                     }
 
-                    if (targetTokens.length === 0 && editorTokens.length === 0) {
-                        // Fallback aman: Jika token editor khusus belum terdaftar dengan NIM/nama, ambil semua token aktif
-                        console.warn("Token editor spesifik belum cocok, mengirim ke seluruh perangkat terdaftar:", targetEditor);
-                        snap.forEach(doc => {
-                            const u = doc.data();
-                            if (u && u.fcmToken && String(u.fcmToken).length > 20) {
-                                targetTokens.push(u.fcmToken);
-                            }
-                        });
-                    }
-
-                    if (targetTokens.length > 0 && typeof window.dispatchPushViaGas === 'function') {
-                        console.log(`Menembak notifikasi penugasan video ke ${targetTokens.length} token untuk:`, targetEditor);
+                    const uniqueTargetTokens = [...new Set(targetTokens)];
+                    if (uniqueTargetTokens.length > 0 && typeof window.dispatchPushViaGas === 'function') {
+                        console.log(`Menembak notifikasi penugasan khusus ke ${uniqueTargetTokens.length} token untuk:`, targetEditor);
                         window.dispatchPushViaGas({
                             title: pushTitle,
                             body: pushBody,
                             url: '/studio-editor',
-                            tokens: [...new Set(targetTokens)]
+                            tokens: uniqueTargetTokens
                         });
                     } else {
-                        console.warn("Target token untuk editor tidak ditemukan sama sekali:", targetEditor);
+                        console.warn("Token target tidak ditemukan atau target belum login/mengizinkan notifikasi. Tidak dikirim ke volunteer lain:", targetEditor);
                     }
                 } catch (tokErr) {
                     console.warn("Error matching tokens in saveStudioTask:", tokErr);

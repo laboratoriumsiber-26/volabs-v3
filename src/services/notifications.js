@@ -25,6 +25,22 @@ let activePrefsUserKey = '';
 let isInitialBroadcastSnapshot = true;
 let isInitialTaskSnapshot = true;
 let hasLoadedBroadcastsSnapshot = false;
+let activeFcmToken = null;
+const recentToastTimestamps = new Map();
+
+function normalizeIdentity(str) {
+    return String(str || '').toLowerCase().replace(/['’`]/g, "'").replace(/[^a-z0-9]/g, '').trim();
+}
+
+function isTaskAssignedToCurrentUser(task, user) {
+    if (!task || !user) return false;
+    const assignedRaw = task.editorName || task.editor || task.assignedEditor || task.assignedTo || '';
+    const assignedNorm = normalizeIdentity(assignedRaw);
+    if (!assignedNorm) return false;
+    const myNameNorm = normalizeIdentity(user.namaLengkap || user.nama || '');
+    const myUserNorm = normalizeIdentity(user.username || user.nim || '');
+    return assignedNorm === myNameNorm || (myUserNorm && assignedNorm === myUserNorm);
+}
 
 export function getUserNotifPrefKey() {
     if (!state.currentUser) return '';
@@ -168,10 +184,13 @@ export async function requestNotificationPermission() {
         return 'unsupported';
     }
     try {
+        const previousPermission = Notification.permission;
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
-            showInAppToast('Notifikasi Berhasil Diaktifkan!', 'Anda akan menerima pemberitahuan tugas & pengumuman.', 'success');
-            // Ambil token FCM dan simpan ke Firestore
+            if (previousPermission !== 'granted') {
+                showInAppToast('Notifikasi Berhasil Diaktifkan!', 'Anda akan menerima pemberitahuan tugas & pengumuman.', 'success');
+            }
+            // Ambil token FCM dan simpan ke Firestore untuk user yang login
             await initializeFcmToken();
         }
         return permission;
@@ -201,12 +220,18 @@ export async function initializeFcmToken() {
                 serviceWorkerRegistration: swRegistration
             });
 
-            // Handle foreground messages dari FCM
+            // Handle foreground messages dari FCM (Hanya jika user sudah login)
             messagingInstance.onMessage((payload) => {
+                if (!state.currentUser) return;
                 console.log("FCM Foreground Message received:", payload);
                 const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'VoLabs PIPD';
                 const body = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || 'Pembaruan sistem baru.';
-                showInAppToast(title, body, 'info');
+                const targetUrl = (payload.data && payload.data.url) || '/';
+                showInAppToast(title, body, 'info', () => {
+                    if (targetUrl && targetUrl !== '/' && typeof window.switchView === 'function') {
+                        window.switchView(targetUrl.replace('/', ''));
+                    }
+                });
             });
         }
 
@@ -227,9 +252,11 @@ export async function initializeFcmToken() {
         }
 
         if (token) {
+            activeFcmToken = token;
             console.log("FCM / Push Device Token siap:", token.substring(0, 15) + "...");
             await saveUserDeviceInfo(token);
         } else {
+            activeFcmToken = null;
             saveUserDeviceInfo(null);
         }
 
@@ -252,23 +279,19 @@ function urlBase64ToUint8Array(base64String) {
     return outputArray;
 }
 
-// Save device info & FCM token for user / device
+// Save device info & FCM token ONLY for logged-in user (prevent anon/stale account leaks)
 async function saveUserDeviceInfo(fcmToken = null) {
-    if (!db) return;
+    if (!db || !state.currentUser) return;
     try {
-        let deviceKey = '';
-        if (state.currentUser) {
-            deviceKey = state.currentUser.username || state.currentUser.nim || state.currentUser.namaLengkap;
-        } else if (fcmToken) {
-            deviceKey = 'anon_' + fcmToken.substring(fcmToken.length - 20);
-        } else {
-            return;
-        }
+        const deviceKey = String(state.currentUser.username || state.currentUser.nim || state.currentUser.namaLengkap || '').trim();
+        if (!deviceKey) return;
 
         const payload = {
-            username: state.currentUser ? (state.currentUser.username || state.currentUser.nim || 'user') : 'guest',
-            nama: state.currentUser ? (state.currentUser.namaLengkap || state.currentUser.nama || '') : 'Guest User',
-            role: state.currentUser ? (state.currentUser.role || 'Mahasiswa') : 'guest',
+            username: state.currentUser.username || state.currentUser.nim || 'user',
+            nim: state.currentUser.nim || '',
+            nama: state.currentUser.namaLengkap || state.currentUser.nama || '',
+            role: state.currentUser.role || 'Mahasiswa',
+            isLoggedIn: true,
             notificationPermission: Notification.permission || 'default',
             lastActive: new Date().toISOString(),
             userAgent: navigator.userAgent
@@ -277,13 +300,65 @@ async function saveUserDeviceInfo(fcmToken = null) {
             payload.fcmToken = fcmToken;
         }
         await db.collection('user_devices').doc(deviceKey).set(payload, { merge: true });
+
+        // Pastikan 1 token perangkat HANYA dimiliki oleh akun yang sedang aktif login sekarang.
+        // Hapus token duplikat di akun lama atau dokumen anon_* agar notifikasi pribadi tidak nyasar!
+        if (fcmToken) {
+            try {
+                const dupSnap = await db.collection('user_devices').where('fcmToken', '==', fcmToken).get();
+                const batch = db.batch();
+                let hasUpdates = false;
+                dupSnap.forEach(doc => {
+                    if (doc.id !== deviceKey) {
+                        hasUpdates = true;
+                        if (doc.id.startsWith('anon_')) {
+                            batch.delete(doc.ref);
+                        } else {
+                            batch.set(doc.ref, { fcmToken: '', isLoggedIn: false, unboundAt: new Date().toISOString() }, { merge: true });
+                        }
+                    }
+                });
+                if (hasUpdates) {
+                    await batch.commit();
+                }
+            } catch (dupErr) {
+                console.warn("Cleanup duplicate device tokens notice:", dupErr);
+            }
+        }
     } catch (e) {
         console.warn("Save device info notice:", e);
     }
 }
 
-// In-App Toast Alert UI
+export async function unbindDeviceTokenOnLogout() {
+    if (!db || !state.currentUser) return;
+    try {
+        const deviceKey = String(state.currentUser.username || state.currentUser.nim || state.currentUser.namaLengkap || '').trim();
+        if (deviceKey) {
+            await db.collection('user_devices').doc(deviceKey).set({
+                fcmToken: '',
+                isLoggedIn: false,
+                loggedOutAt: new Date().toISOString()
+            }, { merge: true });
+        }
+    } catch (e) {
+        console.warn("unbindDeviceTokenOnLogout notice:", e);
+    }
+}
+
+// In-App Toast Alert UI (dengan deduplikasi agar tidak pernah muncul 2x untuk pesan identik)
 export function showInAppToast(title, message, type = 'info', actionCallback = null) {
+    const dedupKey = `${title}|${message}`;
+    const now = Date.now();
+    const lastShown = recentToastTimestamps.get(dedupKey) || 0;
+    if (now - lastShown < 10000) {
+        return;
+    }
+    recentToastTimestamps.set(dedupKey, now);
+    if (recentToastTimestamps.size > 50) {
+        const firstKey = recentToastTimestamps.keys().next().value;
+        recentToastTimestamps.delete(firstKey);
+    }
     let container = document.getElementById('toast-container');
     if (!container) {
         container = document.createElement('div');
@@ -381,24 +456,26 @@ export async function sendBroadcastAnnouncement({ judul, pesan, tipe = 'info', t
     try {
         await db.collection('broadcasts').doc(docId).set(payload);
 
-        // Ambil semua token FCM relawan yang terdaftar di Firestore user_devices
+        // Ambil semua token FCM relawan yang sedang login di Firestore user_devices
         try {
             const devSnap = await db.collection('user_devices').get();
             const fcmTokens = [];
             devSnap.forEach(doc => {
+                if (doc.id.startsWith('anon_')) return;
                 const d = doc.data();
-                if (d && d.fcmToken && String(d.fcmToken).length > 20) {
+                if (d && d.isLoggedIn !== false && d.fcmToken && String(d.fcmToken).length > 20) {
                     fcmTokens.push(String(d.fcmToken).trim());
                 }
             });
 
             // Tembak FCM via Google Apps Script (GAS) agar HP tertutup langsung berdering
-            if (fcmTokens.length > 0) {
+            const uniqueTokens = [...new Set(fcmTokens)];
+            if (uniqueTokens.length > 0) {
                 dispatchPushViaGas({
                     title: `Pengumuman: ${judul.trim()}`,
                     body: pesan.trim(),
                     url: '/',
-                    tokens: fcmTokens
+                    tokens: uniqueTokens
                 });
             }
         } catch (fcmErr) {
@@ -483,10 +560,15 @@ export function listenToBroadcastAnnouncements() {
                                     data.tipe === 'penting' ? 'warning' : 'info',
                                     () => showBroadcastModalDetail(data)
                                 );
-                                showBrowserNotification(`Pengumuman: ${data.judul || 'VoLabs PIPD'}`, {
-                                    body: data.pesan || 'Buka aplikasi untuk melihat informasi lengkap.',
-                                    data: { url: '/' }
-                                });
+                                // Jika FCM push belum terdaftar dan tab di background, fallback ke local browser notification
+                                if (!activeFcmToken && document.visibilityState !== 'visible') {
+                                    showBrowserNotification(`Pengumuman: ${data.judul || 'VoLabs PIPD'}`, {
+                                        body: data.pesan || 'Buka aplikasi untuk melihat informasi lengkap.',
+                                        tag: `volabs-bc-${bId}`,
+                                        renotify: false,
+                                        data: { url: '/' }
+                                    });
+                                }
                             }
                         }
                     }
@@ -546,11 +628,11 @@ export function listenToStudioTaskAssignments() {
 
             if (taskId === 'ET-1001' || taskId === 'ET-1002') return;
 
-            const assignedTo = (task.editorName || task.editor || task.assignedTo || '').toLowerCase().trim();
-            const isForMe = assignedTo && (assignedTo === currentName || currentName.includes(assignedTo) || assignedTo.includes(currentName));
+            const isForMe = isTaskAssignedToCurrentUser(task, currentUser);
             const taskTime = task.updatedAt ? new Date(task.updatedAt).getTime() : 0;
             const notifEntryId = `task_${taskId}_${task.status}`;
             const isAlreadyDismissed = dismissedSet.has(notifEntryId) || (taskTime > 0 && taskTime <= dismissedBefore);
+            const isSelfUploader = task.uploader && normalizeIdentity(task.uploader) === normalizeIdentity(currentName);
 
             if (change.type === 'added') {
                 if (!lastKnownTaskIds.has(taskId)) {
@@ -559,7 +641,7 @@ export function listenToStudioTaskAssignments() {
 
                     // Pada initial load (login di device baru), JANGAN munculkan popup notif tugas lama
                     const isBrandNew = !isInitialTaskSnapshot || (taskTime > 0 && (now - taskTime < 15000));
-                    if (isBrandNew && !isAlreadyDismissed && (isForMe || isUserAdmin)) {
+                    if (isBrandNew && !isAlreadyDismissed && (isForMe || (isUserAdmin && !isSelfUploader))) {
                         const prefix = isForMe ? 'Penugasan Video Baru' : `Penugasan Video: ${task.editorName || task.editor || 'Volunteer'}`;
                         const deadlineStr = task.deadline ? ` (Tenggat: ${task.deadline})` : '';
 
@@ -572,10 +654,14 @@ export function listenToStudioTaskAssignments() {
                             }
                         );
 
-                        showBrowserNotification(prefix, {
-                            body: `${task.judul || 'Materi Video Baru'}${deadlineStr}`,
-                            data: { url: '/studio-editor' }
-                        });
+                        if (!activeFcmToken && document.visibilityState !== 'visible') {
+                            showBrowserNotification(prefix, {
+                                body: `${task.judul || 'Materi Video Baru'}${deadlineStr}`,
+                                tag: `volabs-task-${taskId}-added`,
+                                renotify: false,
+                                data: { url: '/studio-editor' }
+                            });
+                        }
                     }
                 }
             } else if (change.type === 'modified' && !isAlreadyDismissed) {
@@ -589,10 +675,14 @@ export function listenToStudioTaskAssignments() {
                         'info',
                         () => { if (window.switchView) window.switchView('studio-editor'); }
                     );
-                    showBrowserNotification(`Hasil Video: ${task.editor || task.editorName || 'Editor'}`, {
-                        body: `Hasil video "${task.judul || 'Video'}" siap direview.`,
-                        data: { url: '/studio-editor' }
-                    });
+                    if (!activeFcmToken && document.visibilityState !== 'visible') {
+                        showBrowserNotification(`Hasil Video: ${task.editor || task.editorName || 'Editor'}`, {
+                            body: `Hasil video "${task.judul || 'Video'}" siap direview.`,
+                            tag: `volabs-task-${taskId}-review`,
+                            renotify: false,
+                            data: { url: '/studio-editor' }
+                        });
+                    }
                 } else if (hasRev && isForMe) {
                     const revDetail = [task.revisi && task.revisi !== '-' ? task.revisi : '', task.note].filter(Boolean).join(': ');
                     showInAppToast(
@@ -601,10 +691,14 @@ export function listenToStudioTaskAssignments() {
                         'warning',
                         () => { if (window.switchView) window.switchView('studio-editor'); }
                     );
-                    showBrowserNotification(`Revisi Video: ${task.judul || 'Video'}`, {
-                        body: `Catatan revisi: ${revDetail || 'Silakan cek aplikasi.'}`,
-                        data: { url: '/studio-editor' }
-                    });
+                    if (!activeFcmToken && document.visibilityState !== 'visible') {
+                        showBrowserNotification(`Revisi Video: ${task.judul || 'Video'}`, {
+                            body: `Catatan revisi: ${revDetail || 'Silakan cek aplikasi.'}`,
+                            tag: `volabs-task-${taskId}-revisi`,
+                            renotify: false,
+                            data: { url: '/studio-editor' }
+                        });
+                    }
                 } else if ((statusLower.includes('selesai') || statusLower.includes('setuju')) && isForMe) {
                     showInAppToast(
                         `Video Disetujui!`,
@@ -612,10 +706,14 @@ export function listenToStudioTaskAssignments() {
                         'success',
                         () => { if (window.switchView) window.switchView('studio-editor'); }
                     );
-                    showBrowserNotification(`Video Selesai & Disetujui!`, {
-                        body: `Materi video "${task.judul || 'Video'}" Anda telah disetujui oleh Admin.`,
-                        data: { url: '/studio-editor' }
-                    });
+                    if (!activeFcmToken && document.visibilityState !== 'visible') {
+                        showBrowserNotification(`Video Selesai & Disetujui!`, {
+                            body: `Materi video "${task.judul || 'Video'}" Anda telah disetujui oleh Admin.`,
+                            tag: `volabs-task-${taskId}-selesai`,
+                            renotify: false,
+                            data: { url: '/studio-editor' }
+                        });
+                    }
                 }
             }
         });
@@ -839,8 +937,7 @@ function buildActiveNotificationItems(broadcastDocs = null) {
     const tasks = state.allEditorTasks || JSON.parse(localStorage.getItem('volabs_editor_tasks') || '[]');
     tasks.forEach(task => {
         const assignedTo = (task.editor || task.assignedEditor || task.editorName || task.assignedTo || '').trim();
-        const assignedLower = assignedTo.toLowerCase();
-        const isForMe = currentName && (assignedLower === currentName || currentName.includes(assignedLower) || assignedLower.includes(currentName));
+        const isForMe = isTaskAssignedToCurrentUser(task, currentUser);
 
         if (isForMe || isAdmin) {
             const taskId = `task_${task.id}_${task.status}`;
@@ -1165,6 +1262,7 @@ export function initNotifications() {
     window.deleteBroadcastGlobal = deleteBroadcastGlobal;
     window.syncUserNotifPrefs = syncUserNotifPrefs;
     window.resetNotifPrefsOnLogout = resetNotifPrefsOnLogout;
+    window.unbindDeviceTokenOnLogout = unbindDeviceTokenOnLogout;
     window.refreshNotificationCenterIfOpen = refreshNotificationCenterIfOpen;
     window.updateNotificationBadges = updateNotificationBadges;
 
