@@ -265,8 +265,9 @@ export async function deleteContentPlan(id) {
 }
 
 // --- Studio Tasks (Video Editing & Upload) ---
-export async function saveStudioTask(task) {
+export async function saveStudioTask(task, options = {}) {
     if (!task) return false;
+    const skipNotification = Boolean(options && options.skipNotification);
     const taskId = String(task.id || `ET-${Date.now()}`);
     task.id = taskId;
     task.updatedAt = new Date().toISOString();
@@ -288,7 +289,7 @@ export async function saveStudioTask(task) {
             // 1. Jika tugas baru ditugaskan -> khusus ke HP editor yang ditugaskan
             // 2. Jika tugas berstatus "Menunggu Review Admin" -> khusus ke HP Administrator
             // 3. Jika status "Perlu Revisi" atau "Selesai" -> khusus ke HP editor yang bersangkutan
-            if (task.editorName || task.editor || task.assignedTo) {
+            if (!skipNotification && (task.editorName || task.editor || task.assignedTo)) {
                 const targetEditor = (task.editorName || task.editor || task.assignedTo).trim();
                 const normalize = (str) => (str || '').toLowerCase().replace(/['’`]/g, "'").replace(/[^a-z0-9]/g, '').trim();
                 const targetClean = normalize(targetEditor);

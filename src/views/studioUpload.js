@@ -82,13 +82,14 @@ export const studioUploadTemplate = `
                         <span>Kembali ke Studio Upload</span>
                     </button>
                     <div>
-                        <h2 class="subview-title">Upload Video Baru (Penyerahan Bahan Mentah)</h2>
+                        <h2 class="subview-title" id="upload-form-title">Upload Video Baru (Penyerahan Bahan Mentah)</h2>
                     </div>
                 </div>
             </div>
             <div class="subview-card-form">
+                <input type="hidden" id="upload-edit-task-id" value="">
                 <!-- Type Selection -->
-                <div style="display: flex; gap: 8px; margin-bottom: 1.25rem;">
+                <div id="upload-type-selector" style="display: flex; gap: 8px; margin-bottom: 1.25rem;">
                     <button type="button" class="btn-secondary active" id="btn-upload-type-pembelajaran"
                         onclick="setUploadModalType('pembelajaran')"
                         style="flex: 1; padding: 8px 12px; font-weight: 700; font-size: 12px; border-color: #f59e0b; color: #f59e0b; background: rgba(245, 158, 11, 0.08);">
@@ -151,16 +152,16 @@ export const studioUploadTemplate = `
                     </div>
                 </div>
 
-                <div style="background: rgba(245, 158, 11, 0.08); border: 1px dashed rgba(245, 158, 11, 0.4); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 11px; color: var(--text-muted); display: flex; align-items: flex-start; gap: 8px; margin-top: 1rem;">
+                <div id="upload-auto-assign-hint" style="background: rgba(245, 158, 11, 0.08); border: 1px dashed rgba(245, 158, 11, 0.4); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 11px; color: var(--text-muted); display: flex; align-items: flex-start; gap: 8px; margin-top: 1rem;">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 16px; height: 16px; color: #f59e0b; flex-shrink: 0; margin-top: 1px;">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    <span>Setelah submit, sistem otomatis mengalokasikan tugas secara merata (round-robin) ke Editor Video dan menetapkan tenggat deadline 3-6 hari kerja.</span>
+                    <span id="upload-auto-assign-hint-text">Setelah submit, sistem otomatis mengalokasikan tugas secara merata (round-robin) ke Editor Video dan menetapkan tenggat deadline 3-6 hari kerja.</span>
                 </div>
 
                 <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
                     <button type="button" class="btn-secondary" onclick="navigateTo('/studio-upload')">Batal</button>
-                    <button type="button" class="btn-primary" onclick="submitCreateUploadModal()"
+                    <button type="button" class="btn-primary" id="btn-submit-upload-form" onclick="submitCreateUploadModal()"
                         style="background: #f59e0b; border-color: #f59e0b; color: #fff;">
                         Submit & Auto-Assign Editor
                     </button>
@@ -321,13 +322,16 @@ export function renderStudioUpload() {
                                 Deadline: ${formatTanggalIndo(t.deadline)}
                             </span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: auto;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: auto; gap: 6px; flex-wrap: wrap;">
                             <div>${hasilEditBadge}</div>
-                            <div style="display: flex; gap: 6px;">
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                                 <a href="${t.rawVideo}" target="_blank" class="btn-secondary" style="padding: 4px 8px; font-size: 11px; text-decoration: none; color: var(--primary); border-color: rgba(188, 48, 95, 0.3);">
                                     Raw Video
                                 </a>
                                 ${storyboardBtn}
+                                <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 11px; color: #d97706; border-color: rgba(245, 158, 11, 0.35);" onclick="window.openEditUploadModal('${t.id}')" title="Edit judul, mata kuliah, atau link">
+                                    Edit
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -351,13 +355,14 @@ export function renderStudioUpload() {
                 <th>Status</th>
                 <th>Bahan Mentah</th>
                 <th>Hasil Edit</th>
+                <th style="text-align: center;">Aksi</th>
             </tr>
         `;
     }
 
     if (tableBody) {
         if (filtered.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">Tidak ada video diupload.</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 30px; color: var(--text-muted);">Tidak ada video diupload.</td></tr>`;
         } else {
             tableBody.innerHTML = filtered.map((t, idx) => {
                 const statusColor = t.status === 'Selesai' ? '#10b981' : (t.status === 'Perlu Revisi' ? '#ef4444' : '#f59e0b');
@@ -390,6 +395,11 @@ export function renderStudioUpload() {
                         </td>
                         <td>
                             ${t.hasilEdit ? `<a href="${t.hasilEdit}" target="_blank" style="color: #10b981; font-weight: 700; font-size: 11px; text-decoration: underline;">Buka Link</a>` : '<span style="color: var(--text-muted); font-size: 11px;">-</span>'}
+                        </td>
+                        <td style="text-align: center;">
+                            <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; color: #d97706; border-color: rgba(245, 158, 11, 0.35);" onclick="window.openEditUploadModal('${t.id}')">
+                                Edit
+                            </button>
                         </td>
                     </tr>
                 `;
@@ -431,6 +441,18 @@ export function setUploadModalType(type) {
 export function openCreateUploadModal(tipe) {
     const targetType = tipe || currentUploadTab || 'pembelajaran';
     setUploadModalType(targetType);
+    const editIdEl = document.getElementById('upload-edit-task-id');
+    const titleEl = document.getElementById('upload-form-title');
+    const btnSubmit = document.getElementById('btn-submit-upload-form');
+    const typeSelector = document.getElementById('upload-type-selector');
+    const hintText = document.getElementById('upload-auto-assign-hint-text');
+
+    if (editIdEl) editIdEl.value = '';
+    if (titleEl) titleEl.textContent = 'Upload Video Baru (Penyerahan Bahan Mentah)';
+    if (btnSubmit) btnSubmit.textContent = 'Submit & Auto-Assign Editor';
+    if (typeSelector) typeSelector.style.display = 'flex';
+    if (hintText) hintText.textContent = 'Setelah submit, sistem otomatis mengalokasikan tugas secara merata (round-robin) ke Editor Video dan menetapkan tenggat deadline 3-6 hari kerja.';
+
     const pemKodeMk = document.getElementById('upload-pem-kodemk');
     const pemMatkul = document.getElementById('upload-pem-matkul');
     const pemJudul = document.getElementById('upload-pem-judul');
@@ -456,6 +478,55 @@ export function openCreateUploadModal(tipe) {
     navigateTo('/studio-upload/tambah');
 }
 export const openUploadModal = openCreateUploadModal;
+
+export function openEditUploadModal(taskId) {
+    const tasks = getStoredEditorTasks();
+    const task = tasks.find(x => String(x.id) === String(taskId));
+    if (!task) return;
+
+    const isPodcast = task.tipe === 'Video Podcast';
+    setUploadModalType(isPodcast ? 'podcast' : 'pembelajaran');
+
+    const editIdEl = document.getElementById('upload-edit-task-id');
+    const titleEl = document.getElementById('upload-form-title');
+    const btnSubmit = document.getElementById('btn-submit-upload-form');
+    const typeSelector = document.getElementById('upload-type-selector');
+    const hintText = document.getElementById('upload-auto-assign-hint-text');
+
+    if (editIdEl) editIdEl.value = task.id;
+    if (titleEl) titleEl.textContent = `Edit Data ${task.tipe || 'Video'}`;
+    if (btnSubmit) btnSubmit.textContent = 'Simpan Perubahan';
+    if (typeSelector) typeSelector.style.display = 'none';
+    if (hintText) {
+        hintText.textContent = `Mode Edit: Editor (${task.editor || task.assignedEditor || '-'}) dan tenggat (${formatTanggalIndo(task.deadline)}) tetap dipertahankan.`;
+    }
+
+    if (!isPodcast) {
+        const pemKodeMk = document.getElementById('upload-pem-kodemk');
+        const pemMatkul = document.getElementById('upload-pem-matkul');
+        const pemJudul = document.getElementById('upload-pem-judul');
+        const pemDosen = document.getElementById('upload-pem-dosen');
+        const pemRaw = document.getElementById('upload-pem-raw');
+        const pemStory = document.getElementById('upload-pem-storyboard');
+        if (pemKodeMk) pemKodeMk.value = task.kodeMk || '';
+        if (pemMatkul) pemMatkul.value = task.mataKuliah || '';
+        if (pemJudul) pemJudul.value = task.judul || '';
+        if (pemDosen) pemDosen.value = task.dosen || '';
+        if (pemRaw) pemRaw.value = task.rawVideo || '';
+        if (pemStory) pemStory.value = task.storyboard || '';
+    } else {
+        const podJudul = document.getElementById('upload-pod-judul');
+        const podHost = document.getElementById('upload-pod-host');
+        const podNara = document.getElementById('upload-pod-narasumber');
+        const podRaw = document.getElementById('upload-pod-raw');
+        if (podJudul) podJudul.value = task.judul || '';
+        if (podHost) podHost.value = task.host || '';
+        if (podNara) podNara.value = task.narasumber || '';
+        if (podRaw) podRaw.value = task.rawVideo || '';
+    }
+
+    navigateTo('/studio-upload/tambah');
+}
 
 export function closeCreateUploadModal() {
     navigateTo('/studio-upload');
@@ -567,9 +638,12 @@ export function generateRandomWorkingDeadline() {
 export async function submitCreateUploadModal(e) {
     if (e && e.preventDefault) e.preventDefault();
 
+    const editTaskId = (document.getElementById('upload-edit-task-id')?.value || '').trim();
     const tipe = uploadModalType;
     let taskObj = {};
     const uploaderName = state.currentUser ? state.currentUser.namaLengkap : 'Admin';
+    const tasks = getStoredEditorTasks();
+    const existingTask = editTaskId ? tasks.find(x => String(x.id) === editTaskId) : null;
 
     if (tipe === 'pembelajaran') {
         const kodeMk = (document.getElementById('upload-pem-kodemk')?.value || '').trim();
@@ -588,30 +662,43 @@ export async function submitCreateUploadModal(e) {
             return;
         }
 
-        const assignedEditor = autoAssignVideoEditor();
-        const deadline = generateRandomWorkingDeadline();
-        const taskId = 'ET-' + Date.now();
+        if (existingTask) {
+            taskObj = {
+                ...existingTask,
+                judul,
+                kodeMk,
+                mataKuliah: matkul,
+                dosen,
+                rawVideo: raw,
+                storyboard,
+                lastEditedBy: uploaderName
+            };
+        } else {
+            const assignedEditor = autoAssignVideoEditor();
+            const deadline = generateRandomWorkingDeadline();
+            const taskId = 'ET-' + Date.now();
 
-        taskObj = {
-            id: taskId,
-            tipe: 'Video Pembelajaran',
-            uploadId: 'UP-' + Date.now(),
-            judul: judul,
-            kodeMk: kodeMk,
-            mataKuliah: matkul,
-            dosen: dosen,
-            uploader: uploaderName,
-            editor: assignedEditor,
-            assignedEditor: assignedEditor,
-            deadline: deadline,
-            status: 'Belum Dikerjakan',
-            rawVideo: raw,
-            storyboard: storyboard,
-            hasilEdit: '',
-            revisi: '-',
-            note: '',
-            createdAt: new Date().toISOString()
-        };
+            taskObj = {
+                id: taskId,
+                tipe: 'Video Pembelajaran',
+                uploadId: 'UP-' + Date.now(),
+                judul: judul,
+                kodeMk: kodeMk,
+                mataKuliah: matkul,
+                dosen: dosen,
+                uploader: uploaderName,
+                editor: assignedEditor,
+                assignedEditor: assignedEditor,
+                deadline: deadline,
+                status: 'Belum Dikerjakan',
+                rawVideo: raw,
+                storyboard: storyboard,
+                hasilEdit: '',
+                revisi: '-',
+                note: '',
+                createdAt: new Date().toISOString()
+            };
+        }
     } else {
         const judul = (document.getElementById('upload-pod-judul')?.value || '').trim();
         const host = (document.getElementById('upload-pod-host')?.value || '').trim();
@@ -627,46 +714,63 @@ export async function submitCreateUploadModal(e) {
             return;
         }
 
-        const assignedEditor = autoAssignVideoEditor();
-        const deadline = generateRandomWorkingDeadline();
-        const taskId = 'ET-' + Date.now();
+        if (existingTask) {
+            taskObj = {
+                ...existingTask,
+                judul,
+                host,
+                narasumber,
+                rawVideo: raw,
+                lastEditedBy: uploaderName
+            };
+        } else {
+            const assignedEditor = autoAssignVideoEditor();
+            const deadline = generateRandomWorkingDeadline();
+            const taskId = 'ET-' + Date.now();
 
-        taskObj = {
-            id: taskId,
-            tipe: 'Video Podcast',
-            uploadId: 'UP-' + Date.now(),
-            judul: judul,
-            host: host,
-            narasumber: narasumber,
-            uploader: uploaderName,
-            editor: assignedEditor,
-            assignedEditor: assignedEditor,
-            deadline: deadline,
-            status: 'Belum Dikerjakan',
-            rawVideo: raw,
-            storyboard: '',
-            hasilEdit: '',
-            revisi: '-',
-            note: '',
-            createdAt: new Date().toISOString()
-        };
+            taskObj = {
+                id: taskId,
+                tipe: 'Video Podcast',
+                uploadId: 'UP-' + Date.now(),
+                judul: judul,
+                host: host,
+                narasumber: narasumber,
+                uploader: uploaderName,
+                editor: assignedEditor,
+                assignedEditor: assignedEditor,
+                deadline: deadline,
+                status: 'Belum Dikerjakan',
+                rawVideo: raw,
+                storyboard: '',
+                hasilEdit: '',
+                revisi: '-',
+                note: '',
+                createdAt: new Date().toISOString()
+            };
+        }
     }
 
-    const tasks = getStoredEditorTasks();
-    tasks.unshift(taskObj);
+    if (existingTask) {
+        const idx = tasks.findIndex(x => String(x.id) === editTaskId);
+        if (idx !== -1) tasks[idx] = taskObj;
+    } else {
+        tasks.unshift(taskObj);
+    }
     saveStoredEditorTasks(tasks);
 
     closeCreateUploadModal();
     renderStudioUpload();
     if (typeof window.renderStudioEditor === 'function') window.renderStudioEditor();
 
-    await saveStudioTask(taskObj);
+    await saveStudioTask(taskObj, { skipNotification: Boolean(existingTask) });
     if (typeof window.renderDashboard === 'function') window.renderDashboard();
     if (typeof window.renderPelaporan === 'function') window.renderPelaporan();
 
     showCustomDialog({
-        title: "Berhasil Diupload",
-        message: `Bahan video "${taskObj.judul}" berhasil diupload dan otomatis ditugaskan kepada ${taskObj.editor} (Deadline: ${formatTanggalIndo(taskObj.deadline)}).`,
+        title: existingTask ? "Perubahan Disimpan" : "Berhasil Diupload",
+        message: existingTask
+            ? `Data bahan video "${taskObj.judul}" berhasil diperbarui!`
+            : `Bahan video "${taskObj.judul}" berhasil diupload dan otomatis ditugaskan kepada ${taskObj.editor} (Deadline: ${formatTanggalIndo(taskObj.deadline)}).`,
         confirmText: "OK"
     });
 }
@@ -679,6 +783,7 @@ export function initStudioUpload() {
     window.setUploadModalType = setUploadModalType;
     window.openCreateUploadModal = openCreateUploadModal;
     window.openUploadModal = openCreateUploadModal;
+    window.openEditUploadModal = openEditUploadModal;
     window.closeCreateUploadModal = closeCreateUploadModal;
     window.closeUploadModal = closeCreateUploadModal;
     window.submitCreateUploadModal = submitCreateUploadModal;

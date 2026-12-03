@@ -288,11 +288,13 @@ export function renderAsetVideo() {
     }
 
     const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+    const isUploader = state.isCurrentUserUploader();
+    const canManageAset = Boolean(isAdmin || isUploader);
     
-    // Tampilkan tombol Tambah Aset hanya untuk Admin
+    // Tampilkan tombol Tambah Aset untuk Admin & Uploader / Content Manager
     const btnTambah = document.getElementById('btn-tambah-aset-video');
     if (btnTambah) {
-        btnTambah.style.display = isAdmin ? 'inline-flex' : 'none';
+        btnTambah.style.display = canManageAset ? 'inline-flex' : 'none';
     }
 
     const items = getStoredAsetList();
@@ -338,7 +340,7 @@ export function renderAsetVideo() {
                     ? `<span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Ukuran: ${item.size}</span>`
                     : '';
 
-                const adminActions = isAdmin ? `
+                const adminActions = canManageAset ? `
                     <div style="display: flex; gap: 6px; margin-top: 8px; border-top: 1px dashed var(--border-color); padding-top: 8px;">
                         <button type="button" class="btn-secondary" style="flex: 1; padding: 4px 8px; font-size: 11px;" onclick="window.openAsetModal('${item.id}')">
                             Edit
@@ -403,7 +405,7 @@ export function renderAsetVideo() {
             tableBody.innerHTML = filtered.map((item, idx) => {
                 const meta = getKategoriMeta(item.kategori);
                 const safeUrl = item.driveUrl || '#';
-                const adminTableBtns = isAdmin ? `
+                const adminTableBtns = canManageAset ? `
                     <div style="display: flex; gap: 4px; justify-content: center; margin-top: 4px;">
                         <button type="button" class="btn-secondary" style="padding: 2px 6px; font-size: 10px;" onclick="window.openAsetModal('${item.id}')">Edit</button>
                         <button type="button" class="btn-secondary" style="padding: 2px 6px; font-size: 10px; color: #ef4444; border-color: rgba(239, 68, 68, 0.3);" onclick="window.deleteAset('${item.id}')">Hapus</button>
@@ -439,7 +441,7 @@ export function renderAsetVideo() {
                             </div>
                         </td>
                         <td style="text-align: center;">
-                            ${isAdmin ? adminTableBtns : '<span style="color: var(--text-muted); font-size: 11px;">-</span>'}
+                            ${canManageAset ? adminTableBtns : '<span style="color: var(--text-muted); font-size: 11px;">-</span>'}
                         </td>
                     </tr>
                 `;
