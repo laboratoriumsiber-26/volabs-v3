@@ -19,7 +19,8 @@ let liveBroadcastsList = [];
 let syncedNotifPrefs = {
     dismissedIds: JSON.parse(localStorage.getItem('volabs_dismissed_notifs') || '[]'),
     dismissedBefore: parseInt(localStorage.getItem('volabs_dismissed_notifs_time') || '0', 10) || 0,
-    lastReadAt: parseInt(localStorage.getItem('volabs_notif_last_read') || '0', 10) || 0
+    lastReadAt: parseInt(localStorage.getItem('volabs_notif_last_read') || '0', 10) || 0,
+    unreadIds: JSON.parse(localStorage.getItem('volabs_notif_unread_ids') || '[]')
 };
 let activePrefsUnsubscribe = null;
 let activePrefsUserKey = '';
@@ -67,19 +68,23 @@ export function syncUserNotifPrefs() {
                 const remoteIds = Array.isArray(data.dismissedIds) ? data.dismissedIds : [];
                 const remoteBefore = Number(data.dismissedBefore || 0);
                 const remoteReadAt = Number(data.lastReadAt || 0);
+                const remoteUnreadIds = Array.isArray(data.unreadIds) ? data.unreadIds : [];
                 syncedNotifPrefs = {
                     dismissedIds: remoteIds.slice(-300),
                     dismissedBefore: remoteBefore,
-                    lastReadAt: Math.max(remoteReadAt, syncedNotifPrefs.lastReadAt || 0)
+                    lastReadAt: Math.max(remoteReadAt, syncedNotifPrefs.lastReadAt || 0),
+                    unreadIds: remoteUnreadIds.slice(-150)
                 };
                 localStorage.setItem('volabs_dismissed_notifs', JSON.stringify(syncedNotifPrefs.dismissedIds));
                 localStorage.setItem('volabs_dismissed_notifs_time', String(syncedNotifPrefs.dismissedBefore));
                 localStorage.setItem('volabs_notif_last_read', String(syncedNotifPrefs.lastReadAt));
+                localStorage.setItem('volabs_notif_unread_ids', JSON.stringify(syncedNotifPrefs.unreadIds));
             } else {
-                syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0 };
+                syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0, unreadIds: [] };
                 localStorage.setItem('volabs_dismissed_notifs', '[]');
                 localStorage.setItem('volabs_dismissed_notifs_time', '0');
                 localStorage.setItem('volabs_notif_last_read', '0');
+                localStorage.setItem('volabs_notif_unread_ids', '[]');
             }
             refreshNotificationCenterIfOpen();
         }, (err) => console.log("Notif prefs sync notice:", err));
@@ -92,6 +97,7 @@ async function persistUserNotifPrefs() {
     localStorage.setItem('volabs_dismissed_notifs', JSON.stringify(syncedNotifPrefs.dismissedIds.slice(-300)));
     localStorage.setItem('volabs_dismissed_notifs_time', String(syncedNotifPrefs.dismissedBefore || 0));
     localStorage.setItem('volabs_notif_last_read', String(syncedNotifPrefs.lastReadAt || 0));
+    localStorage.setItem('volabs_notif_unread_ids', JSON.stringify((syncedNotifPrefs.unreadIds || []).slice(-150)));
 
     const userKey = getUserNotifPrefKey();
     if (db && userKey) {
@@ -100,6 +106,7 @@ async function persistUserNotifPrefs() {
                 dismissedIds: syncedNotifPrefs.dismissedIds.slice(-300),
                 dismissedBefore: syncedNotifPrefs.dismissedBefore || 0,
                 lastReadAt: syncedNotifPrefs.lastReadAt || 0,
+                unreadIds: (syncedNotifPrefs.unreadIds || []).slice(-150),
                 updatedAt: new Date().toISOString()
             }, { merge: true });
         } catch (e) {
@@ -114,13 +121,14 @@ export function resetNotifPrefsOnLogout() {
         activePrefsUnsubscribe = null;
     }
     activePrefsUserKey = '';
-    syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0 };
+    syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0, unreadIds: [] };
     lastKnownTaskIds = new Set();
     isInitialBroadcastSnapshot = true;
     isInitialTaskSnapshot = true;
     localStorage.removeItem('volabs_dismissed_notifs');
     localStorage.removeItem('volabs_dismissed_notifs_time');
     localStorage.removeItem('volabs_notif_last_read');
+    localStorage.removeItem('volabs_notif_unread_ids');
     localStorage.removeItem('volabs_notified_task_ids');
     localStorage.removeItem('volabs_seen_broadcasts');
     updateNotificationBadges(0);
@@ -870,11 +878,11 @@ export function openNotificationCenterModal() {
     modal.style.display = 'flex';
     modal.classList.add('active');
 
-    // Tandai semua notifikasi hingga saat ini sudah dibaca & hilangkan badge angka merah
+    // Tandai notifikasi baru sebagai sudah dilihat, namun pertahankan yang ditandai "Belum Dibaca" secara manual
     const activeItems = buildActiveNotificationItems();
     const maxTs = activeItems.reduce((m, item) => Math.max(m, item.timestamp || 0), 0);
     syncedNotifPrefs.lastReadAt = Math.max(Date.now(), maxTs);
-    updateNotificationBadges(0);
+    updateNotificationBadges();
     persistUserNotifPrefs();
 
     renderNotificationCenter();
@@ -993,7 +1001,8 @@ export function updateNotificationBadges(explicitUnreadCount = null) {
     if (unreadCount === null) {
         const items = buildActiveNotificationItems();
         const lastRead = syncedNotifPrefs.lastReadAt || 0;
-        unreadCount = items.filter(item => (item.timestamp || 0) > lastRead).length;
+        const unreadSet = new Set(syncedNotifPrefs.unreadIds || []);
+        unreadCount = items.filter(item => unreadSet.has(item.id) || (item.timestamp || 0) > lastRead).length;
     }
 
     const showBadge = unreadCount > 0 && Boolean(state.currentUser);
@@ -1022,7 +1031,7 @@ export function refreshNotificationCenterIfOpen() {
             syncedNotifPrefs.lastReadAt = Math.max(Date.now(), maxTs);
             persistUserNotifPrefs();
         }
-        updateNotificationBadges(0);
+        updateNotificationBadges();
         renderNotificationCenter();
     } else {
         updateNotificationBadges();
@@ -1079,23 +1088,30 @@ export async function renderNotificationCenter() {
         return;
     }
 
+    const unreadSet = new Set(syncedNotifPrefs.unreadIds || []);
+    const lastRead = syncedNotifPrefs.lastReadAt || 0;
+
     container.innerHTML = notifItems.map(item => {
         const timeAgo = formatTimeAgo(item.timestamp);
         const isBc = item.type === 'broadcast';
+        const isUnread = unreadSet.has(item.id) || (item.timestamp || 0) > lastRead;
         const iconBg = item.tipe === 'warning' ? 'rgba(245, 158, 11, 0.12)' : (item.tipe === 'success' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(188, 48, 95, 0.12)');
         const iconColor = item.tipe === 'warning' ? '#f59e0b' : (item.tipe === 'success' ? '#10b981' : '#BC305F');
+        const cardBg = isUnread ? 'rgba(188, 48, 95, 0.05)' : 'var(--bg-primary)';
+        const cardBorder = isUnread ? 'rgba(188, 48, 95, 0.35)' : 'var(--border-color)';
 
         return `
-            <div class="notif-item-card" style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--bg-primary); border: 1px solid var(--border-color); transition: all 0.2s ease; position: relative;">
-                <div style="width: 38px; height: 38px; border-radius: 50%; background: ${iconBg}; color: ${iconColor}; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;">
+            <div class="notif-item-card" style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: ${cardBg}; border: 1px solid ${cardBorder}; transition: all 0.2s ease; position: relative;">
+                <div style="width: 38px; height: 38px; border-radius: 50%; background: ${iconBg}; color: ${iconColor}; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; position: relative;">
                     <svg style="width: 18px; height: 18px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         ${isBc
                 ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path>'
                 : '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>'
             }
                     </svg>
+                    ${isUnread ? '<span style="position: absolute; top: 0; right: 0; width: 9px; height: 9px; background: #ef4444; border-radius: 50%; border: 1.5px solid var(--bg-primary, #fff);"></span>' : ''}
                 </div>
-                <div style="flex: 1; min-width: 0; cursor: pointer;" onclick="handleNotifItemClick('${item.url}', '${item.taskId || ''}', '${item.taskTipe || ''}')">
+                <div style="flex: 1; min-width: 0; cursor: pointer;" onclick="handleNotifItemClick('${item.url}', '${item.taskId || ''}', '${item.taskTipe || ''}', '${item.id}')">
                     <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 2px;">
                         <span style="font-weight: 700; font-size: 13px; color: var(--text-primary); line-height: 1.3;">${item.title}</span>
                         <span style="font-size: 11px; color: var(--text-muted); flex-shrink: 0;">${timeAgo}</span>
@@ -1103,11 +1119,17 @@ export async function renderNotificationCenter() {
                     <div style="font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; word-break: break-word; margin-bottom: 4px;">
                         ${item.body}
                     </div>
-                    <div style="font-size: 11px; color: var(--text-muted);">
-                        ${(item.author && !item.author.toLowerCase().includes('admin')) ? (item.author + ' • ') : ''}${isBc ? 'Siaran Pengumuman' : 'Pembaruan Tugas'}
+                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted);">
+                        <span>${(item.author && !item.author.toLowerCase().includes('admin')) ? (item.author + ' • ') : ''}${isBc ? 'Siaran Pengumuman' : 'Pembaruan Tugas'}</span>
+                        ${isUnread ? '<span style="background: rgba(239,68,68,0.12); color: #ef4444; padding: 1px 6px; border-radius: 999px; font-weight: 700; font-size: 10px;">Belum dibaca</span>' : ''}
                     </div>
                 </div>
                 <div style="display: flex; gap: 4px; flex-shrink: 0;">
+                    <button type="button" class="icon-btn" title="${isUnread ? 'Tandai sudah dibaca' : 'Tandai belum dibaca'}" onclick="toggleNotifUnread('${item.id}', event)" style="width: 26px; height: 26px; color: ${isUnread ? 'var(--primary)' : 'var(--text-muted)'}; padding: 0;">
+                        <svg style="width: 14px; height: 14px;" fill="${isUnread ? 'currentColor' : 'none'}" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                        </svg>
+                    </button>
                     ${isAdmin && item.canAdminDelete ? `
                         <button type="button" class="icon-btn" title="Hapus Pengumuman Global (Admin)" onclick="deleteBroadcastGlobal('${item.id}', event)" style="width: 26px; height: 26px; color: #ef4444; padding: 0;">
                             <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1170,8 +1192,42 @@ export function navigateToTargetFromNotif(url, explicitTaskId = '', explicitTask
     }
 }
 
-export function handleNotifItemClick(url, taskId = '', taskTipe = '') {
+export async function handleNotifItemClick(url, taskId = '', taskTipe = '', notifId = '') {
+    if (notifId) {
+        const unreadList = syncedNotifPrefs.unreadIds || [];
+        if (unreadList.includes(notifId)) {
+            syncedNotifPrefs.unreadIds = unreadList.filter(id => id !== notifId);
+            updateNotificationBadges();
+            persistUserNotifPrefs();
+        }
+    }
     navigateToTargetFromNotif(url, taskId, taskTipe);
+}
+
+export async function toggleNotifUnread(notifId, event) {
+    if (event) event.stopPropagation();
+    if (!notifId) return;
+    const unreadSet = new Set(syncedNotifPrefs.unreadIds || []);
+    const willBeUnread = !unreadSet.has(notifId);
+    if (willBeUnread) {
+        unreadSet.add(notifId);
+    } else {
+        unreadSet.delete(notifId);
+    }
+    syncedNotifPrefs.unreadIds = [...unreadSet].slice(-150);
+    updateNotificationBadges();
+    renderNotificationCenter();
+    await persistUserNotifPrefs();
+}
+
+export async function markAllNotificationsRead() {
+    const activeItems = buildActiveNotificationItems();
+    const maxTs = activeItems.reduce((m, item) => Math.max(m, item.timestamp || 0), 0);
+    syncedNotifPrefs.lastReadAt = Math.max(Date.now(), maxTs);
+    syncedNotifPrefs.unreadIds = [];
+    updateNotificationBadges(0);
+    renderNotificationCenter();
+    await persistUserNotifPrefs();
 }
 
 // User menghapus notifikasi dari tampilannya sendiri (sinkron ke Firestore antar perangkat)
@@ -1180,6 +1236,8 @@ export async function dismissUserNotif(notifId, event) {
     const dismissed = new Set(syncedNotifPrefs.dismissedIds || []);
     dismissed.add(notifId);
     syncedNotifPrefs.dismissedIds = [...dismissed].slice(-300);
+    syncedNotifPrefs.unreadIds = (syncedNotifPrefs.unreadIds || []).filter(id => id !== notifId);
+    updateNotificationBadges();
     renderNotificationCenter();
     await persistUserNotifPrefs();
 }
@@ -1219,6 +1277,8 @@ export async function clearAllUserLocalNotifs() {
     }
 
     syncedNotifPrefs.dismissedBefore = Date.now();
+    syncedNotifPrefs.lastReadAt = syncedNotifPrefs.dismissedBefore;
+    syncedNotifPrefs.unreadIds = [];
     await persistUserNotifPrefs();
 
     renderNotificationCenter();
@@ -1330,6 +1390,8 @@ export function initNotifications() {
     window.switchNotifTab = switchNotifTab;
     window.renderNotificationCenter = renderNotificationCenter;
     window.handleNotifItemClick = handleNotifItemClick;
+    window.toggleNotifUnread = toggleNotifUnread;
+    window.markAllNotificationsRead = markAllNotificationsRead;
     window.navigateToTargetFromNotif = navigateToTargetFromNotif;
     window.openEditorTaskFromNotification = openEditorTaskFromNotification;
     window.dismissUserNotif = dismissUserNotif;
