@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>VoLABS - PIPD Content Plan</title>
+    <title>VoLabs PIPD — Manajemen Relawan & Produksi Digital</title>
     <meta name="description"
-        content="Sistem Rencana Konten Volunteer PIPD Berbasis Google Ecosystem & Responsive Mobile-First">
+        content="Platform manajemen relawan, rencana konten, studio video, bank material, presensi, dan pelaporan PIPD UIN Siber Syekh Nurjati Cirebon.">
     <meta name="theme-color" content="#BC305F">
 
     <!-- Cache Control Anti-Refresh Requirements -->
@@ -18,8 +18,8 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="VoLabs">
-    <meta name="application-name" content="VoLabs">
+    <meta name="apple-mobile-web-app-title" content="VoLabs PIPD">
+    <meta name="application-name" content="VoLabs PIPD">
     <link id="pwa-manifest" rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
     <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
@@ -67,9 +67,9 @@
     <div id="login-screen" class="login-wrapper">
         <div class="login-card">
             <img src="logo.png" alt="VoLabs Logo" style="height: 60px; object-fit: contain; margin-bottom: 20px;">
-            <h2 style="margin-bottom: 10px; color: var(--text-primary);">VoLabs V.3</h2>
-            <p style="color: var(--text-secondary); margin-bottom: 30px; font-size: 14px;">Sistem Manajemen & Pelaporan
-                KKN</p>
+            <h2 style="margin-bottom: 10px; color: var(--text-primary);">VoLabs PIPD</h2>
+            <p style="color: var(--text-secondary); margin-bottom: 30px; font-size: 14px;">Portal Manajemen Relawan &
+                Produksi Digital</p>
 
             <div id="login-form" onkeydown="if(event.key === 'Enter') handleLogin(event)">
                 <div class="form-group" style="text-align: left;">
@@ -111,7 +111,7 @@
         <div
             style="position: absolute; bottom: 24px; left: 0; width: 100%; text-align: center; padding: 0 20px; box-sizing: border-box;">
             <p style="color: var(--text-tertiary); font-size: 11px; line-height: 1.5; margin: 0;">© 2026 VoLabs
-                V.3.<br>Powered by PIPD UIN Siber Syekh Nurjati Cirebon</p>
+                PIPD<br>Pusat Inovasi Pembelajaran Digital — UIN Siber Syekh Nurjati Cirebon</p>
         </div>
     </div>
 
@@ -315,10 +315,9 @@
                 <img src="logo.png" alt="VoLABS PIPD" style="width:100%; height:100%; object-fit:contain;">
             </div>
             <div class="brand-text">
-                <h1>VoLABS PIPD Content Plan</h1>
-                <span id="header-subtitle" style="color: var(--text-muted); font-weight: 500;">Portal Monitoring &
-                    Manajemen
-                    Konten</span>
+                <h1>VoLabs PIPD</h1>
+                <span id="header-subtitle" style="color: var(--text-muted); font-weight: 500;">Manajemen Relawan &
+                    Produksi Digital</span>
             </div>
         </div>
 
@@ -376,7 +375,7 @@
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
                 </svg>
-                <span id="header-notif-badge" style="display: none; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; background: #ef4444; border-radius: 50%; border: 1.5px solid var(--bg-primary, #ffffff);"></span>
+                <span id="header-notif-badge" class="notif-count-badge" style="top: 1px; right: 1px;"></span>
             </button>
 
             <!-- Tombol Refresh (Berputar saat muat ulang, tanpa bar loading) -->
@@ -412,7 +411,7 @@
     </main>
 
     <nav class="bottom-nav">
-        <div class="nav-item active" data-view="dashboard">
+        <div class="nav-item active" id="nav-item-dashboard" data-view="dashboard">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round"
                     d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6">
@@ -420,7 +419,7 @@
             </svg>
             <span>Dasbor</span>
         </div>
-        <div class="nav-item" data-view="content-plan">
+        <div class="nav-item" id="nav-item-content-plan" data-view="content-plan">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round"
                     d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2">
@@ -428,7 +427,7 @@
             </svg>
             <span><span class="desktop-only-text">Rencana </span>Konten</span>
         </div>
-        <div class="nav-item" data-view="kanban">
+        <div class="nav-item" id="nav-item-kanban" data-view="kanban">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round"
                     d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
@@ -444,7 +443,7 @@
             </svg>
             <span>Pelaporan</span>
         </div>
-        <div class="nav-item" data-view="absensi">
+        <div class="nav-item" id="nav-item-absensi" data-view="absensi">
             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z">
@@ -494,7 +493,7 @@
                 </path>
             </svg>
             <span>Notifikasi</span>
-            <span id="nav-notif-dot" style="display: none; position: absolute; top: 8px; right: 14px; width: 7px; height: 7px; background: #ef4444; border-radius: 50%;"></span>
+            <span id="nav-notif-dot" class="notif-count-badge notif-count-sidebar"></span>
         </div>
         <!-- Profil User - Urutan Terakhir (Bottom Nav & Sidebar) -->
         <div class="nav-item" id="nav-item-profil-user" data-view="profil-user" style="display: none;">

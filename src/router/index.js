@@ -222,10 +222,18 @@ export function navigateTo(target, replace = false) {
 export function handleRouteFromUrl() {
     let path = window.location.hash ? window.location.hash.replace(/^#/, '') : window.location.pathname;
     if (!path || path === '/' || path === '/index.html' || path.endsWith('.html')) path = '/dashboard';
-    const cleanPath = path.split('?')[0];
+    const [cleanPath, queryStr] = path.split('?');
     const targetView = ROUTE_MAP[cleanPath] || 'dashboard';
     if (state.currentUser) {
         switchView(targetView, false);
+        const searchStr = queryStr || (window.location.search ? window.location.search.slice(1) : '');
+        if (targetView === 'studio-editor' && searchStr) {
+            const params = new URLSearchParams(searchStr);
+            const taskId = params.get('taskId');
+            if (taskId && typeof window.openEditorTaskFromNotification === 'function') {
+                window.openEditorTaskFromNotification(taskId);
+            }
+        }
     }
 }
 

@@ -656,6 +656,13 @@
                 display: none !important;
             }
 
+            .bottom-nav #nav-item-dashboard { order: 1; }
+            .bottom-nav #nav-item-content-plan { order: 2; }
+            .bottom-nav #nav-item-studio-editor.mobile-editor-slot { order: 2; }
+            .bottom-nav #nav-item-kanban { order: 3; }
+            .bottom-nav #nav-item-absensi { order: 4; }
+            .bottom-nav #nav-item-profil-user { order: 5; }
+
             .bottom-nav .desktop-only-text,
             .desktop-only-text {
                 display: none !important;
@@ -2867,6 +2874,33 @@
 
 .role-hidden {
     display: none !important;
+}
+
+.notif-count-badge {
+    display: none;
+    position: absolute;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--bg-primary, #ffffff);
+    box-shadow: 0 2px 5px rgba(239, 68, 68, 0.35);
+    pointer-events: none;
+    box-sizing: border-box;
+    z-index: 3;
+}
+
+.notif-count-badge.notif-count-sidebar {
+    position: static;
+    margin-left: auto;
+    border: none;
 }
 
 /* Toast Notifications Animation */

@@ -2,15 +2,22 @@
   "id": "/",
   "name": "VoLabs PIPD",
   "short_name": "VoLabs",
-  "description": "Sistem Manajemen & Pelaporan Relawan PIPD UIN Siber Syekh Nurjati Cirebon",
+  "description": "Platform Manajemen Relawan, Produksi Konten, Studio Video, Presensi, dan Pelaporan PIPD UIN Siber Syekh Nurjati Cirebon",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait-primary",
   "background_color": "#f8fafc",
   "theme_color": "#BC305F",
-  "categories": ["productivity", "education", "utilities"],
+  "categories": [
+    "productivity",
+    "education",
+    "utilities"
+  ],
   "dir": "ltr",
   "lang": "id-ID",
   "prefer_related_applications": false,

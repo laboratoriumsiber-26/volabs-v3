@@ -18,7 +18,8 @@ let messagingInstance = null;
 let liveBroadcastsList = [];
 let syncedNotifPrefs = {
     dismissedIds: JSON.parse(localStorage.getItem('volabs_dismissed_notifs') || '[]'),
-    dismissedBefore: parseInt(localStorage.getItem('volabs_dismissed_notifs_time') || '0', 10) || 0
+    dismissedBefore: parseInt(localStorage.getItem('volabs_dismissed_notifs_time') || '0', 10) || 0,
+    lastReadAt: parseInt(localStorage.getItem('volabs_notif_last_read') || '0', 10) || 0
 };
 let activePrefsUnsubscribe = null;
 let activePrefsUserKey = '';
@@ -65,16 +66,20 @@ export function syncUserNotifPrefs() {
                 const data = doc.data();
                 const remoteIds = Array.isArray(data.dismissedIds) ? data.dismissedIds : [];
                 const remoteBefore = Number(data.dismissedBefore || 0);
+                const remoteReadAt = Number(data.lastReadAt || 0);
                 syncedNotifPrefs = {
                     dismissedIds: remoteIds.slice(-300),
-                    dismissedBefore: remoteBefore
+                    dismissedBefore: remoteBefore,
+                    lastReadAt: Math.max(remoteReadAt, syncedNotifPrefs.lastReadAt || 0)
                 };
                 localStorage.setItem('volabs_dismissed_notifs', JSON.stringify(syncedNotifPrefs.dismissedIds));
                 localStorage.setItem('volabs_dismissed_notifs_time', String(syncedNotifPrefs.dismissedBefore));
+                localStorage.setItem('volabs_notif_last_read', String(syncedNotifPrefs.lastReadAt));
             } else {
-                syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0 };
+                syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0 };
                 localStorage.setItem('volabs_dismissed_notifs', '[]');
                 localStorage.setItem('volabs_dismissed_notifs_time', '0');
+                localStorage.setItem('volabs_notif_last_read', '0');
             }
             refreshNotificationCenterIfOpen();
         }, (err) => console.log("Notif prefs sync notice:", err));
@@ -86,6 +91,7 @@ export function syncUserNotifPrefs() {
 async function persistUserNotifPrefs() {
     localStorage.setItem('volabs_dismissed_notifs', JSON.stringify(syncedNotifPrefs.dismissedIds.slice(-300)));
     localStorage.setItem('volabs_dismissed_notifs_time', String(syncedNotifPrefs.dismissedBefore || 0));
+    localStorage.setItem('volabs_notif_last_read', String(syncedNotifPrefs.lastReadAt || 0));
 
     const userKey = getUserNotifPrefKey();
     if (db && userKey) {
@@ -93,6 +99,7 @@ async function persistUserNotifPrefs() {
             await db.collection('user_notif_prefs').doc(userKey).set({
                 dismissedIds: syncedNotifPrefs.dismissedIds.slice(-300),
                 dismissedBefore: syncedNotifPrefs.dismissedBefore || 0,
+                lastReadAt: syncedNotifPrefs.lastReadAt || 0,
                 updatedAt: new Date().toISOString()
             }, { merge: true });
         } catch (e) {
@@ -107,12 +114,13 @@ export function resetNotifPrefsOnLogout() {
         activePrefsUnsubscribe = null;
     }
     activePrefsUserKey = '';
-    syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0 };
+    syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0 };
     lastKnownTaskIds = new Set();
     isInitialBroadcastSnapshot = true;
     isInitialTaskSnapshot = true;
     localStorage.removeItem('volabs_dismissed_notifs');
     localStorage.removeItem('volabs_dismissed_notifs_time');
+    localStorage.removeItem('volabs_notif_last_read');
     localStorage.removeItem('volabs_notified_task_ids');
     localStorage.removeItem('volabs_seen_broadcasts');
     updateNotificationBadges(0);
@@ -228,9 +236,7 @@ export async function initializeFcmToken() {
                 const body = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || 'Pembaruan sistem baru.';
                 const targetUrl = (payload.data && payload.data.url) || '/';
                 showInAppToast(title, body, 'info', () => {
-                    if (targetUrl && targetUrl !== '/' && typeof window.switchView === 'function') {
-                        window.switchView(targetUrl.replace('/', ''));
-                    }
+                    navigateToTargetFromNotif(targetUrl);
                 });
             });
         }
@@ -650,7 +656,7 @@ export function listenToStudioTaskAssignments() {
                             `${task.judul || task.title || 'Materi Video'}${deadlineStr}`,
                             'task',
                             () => {
-                                if (window.switchView) window.switchView('studio-editor');
+                                navigateToTargetFromNotif('/studio-editor', taskId, task.tipe);
                             }
                         );
 
@@ -659,7 +665,7 @@ export function listenToStudioTaskAssignments() {
                                 body: `${task.judul || 'Materi Video Baru'}${deadlineStr}`,
                                 tag: `volabs-task-${taskId}-added`,
                                 renotify: false,
-                                data: { url: '/studio-editor' }
+                                data: { url: `/studio-editor?taskId=${encodeURIComponent(taskId)}` }
                             });
                         }
                     }
@@ -673,14 +679,14 @@ export function listenToStudioTaskAssignments() {
                         `Hasil Video Masuk: ${task.editor || task.editorName || 'Editor'}`,
                         `Editor telah mengunggah hasil edit video "${task.judul || 'Video'}".`,
                         'info',
-                        () => { if (window.switchView) window.switchView('studio-editor'); }
+                        () => { navigateToTargetFromNotif('/studio-editor', taskId, task.tipe); }
                     );
                     if (!activeFcmToken && document.visibilityState !== 'visible') {
                         showBrowserNotification(`Hasil Video: ${task.editor || task.editorName || 'Editor'}`, {
                             body: `Hasil video "${task.judul || 'Video'}" siap direview.`,
                             tag: `volabs-task-${taskId}-review`,
                             renotify: false,
-                            data: { url: '/studio-editor' }
+                            data: { url: `/studio-editor?taskId=${encodeURIComponent(taskId)}` }
                         });
                     }
                 } else if (hasRev && isForMe) {
@@ -689,14 +695,14 @@ export function listenToStudioTaskAssignments() {
                         `Perlu Revisi: ${task.judul || 'Video'}`,
                         `Catatan revisi: ${revDetail || 'Silakan cek aplikasi.'}`,
                         'warning',
-                        () => { if (window.switchView) window.switchView('studio-editor'); }
+                        () => { navigateToTargetFromNotif('/studio-editor', taskId, task.tipe); }
                     );
                     if (!activeFcmToken && document.visibilityState !== 'visible') {
                         showBrowserNotification(`Revisi Video: ${task.judul || 'Video'}`, {
                             body: `Catatan revisi: ${revDetail || 'Silakan cek aplikasi.'}`,
                             tag: `volabs-task-${taskId}-revisi`,
                             renotify: false,
-                            data: { url: '/studio-editor' }
+                            data: { url: `/studio-editor?taskId=${encodeURIComponent(taskId)}` }
                         });
                     }
                 } else if ((statusLower.includes('selesai') || statusLower.includes('setuju')) && isForMe) {
@@ -704,14 +710,14 @@ export function listenToStudioTaskAssignments() {
                         `Video Disetujui!`,
                         `Materi video "${task.judul || 'Video'}" Anda telah disetujui.`,
                         'success',
-                        () => { if (window.switchView) window.switchView('studio-editor'); }
+                        () => { navigateToTargetFromNotif('/studio-editor', taskId, task.tipe); }
                     );
                     if (!activeFcmToken && document.visibilityState !== 'visible') {
                         showBrowserNotification(`Video Selesai & Disetujui!`, {
                             body: `Materi video "${task.judul || 'Video'}" Anda telah disetujui oleh Admin.`,
                             tag: `volabs-task-${taskId}-selesai`,
                             renotify: false,
-                            data: { url: '/studio-editor' }
+                            data: { url: `/studio-editor?taskId=${encodeURIComponent(taskId)}` }
                         });
                     }
                 }
@@ -864,13 +870,12 @@ export function openNotificationCenterModal() {
     modal.style.display = 'flex';
     modal.classList.add('active');
 
-    // Sembunyikan badge merah header & nav setelah dibuka
-    const badge = document.getElementById('header-notif-badge');
-    if (badge) badge.style.display = 'none';
-    const navDot = document.getElementById('nav-notif-dot');
-    if (navDot) navDot.style.display = 'none';
-    const mobDot = document.getElementById('mobile-notif-dot');
-    if (mobDot) mobDot.style.display = 'none';
+    // Tandai semua notifikasi hingga saat ini sudah dibaca & hilangkan badge angka merah
+    const activeItems = buildActiveNotificationItems();
+    const maxTs = activeItems.reduce((m, item) => Math.max(m, item.timestamp || 0), 0);
+    syncedNotifPrefs.lastReadAt = Math.max(Date.now(), maxTs);
+    updateNotificationBadges(0);
+    persistUserNotifPrefs();
 
     renderNotificationCenter();
 }
@@ -963,6 +968,8 @@ function buildActiveNotificationItems(broadcastDocs = null) {
 
                 notifItems.push({
                     id: taskId,
+                    taskId: task.id,
+                    taskTipe: task.tipe || 'Video Pembelajaran',
                     type: 'task',
                     tipe: badgeType,
                     title: taskTitle,
@@ -981,22 +988,44 @@ function buildActiveNotificationItems(broadcastDocs = null) {
     return notifItems;
 }
 
-export function updateNotificationBadges(explicitCount = null) {
-    const count = explicitCount !== null ? explicitCount : buildActiveNotificationItems().length;
-    const hasUnread = count > 0 && Boolean(state.currentUser);
-    const badge = document.getElementById('header-notif-badge');
-    const navDot = document.getElementById('nav-notif-dot');
-    const mobDot = document.getElementById('mobile-notif-dot');
-    if (badge) badge.style.display = hasUnread ? 'block' : 'none';
-    if (navDot) navDot.style.display = hasUnread ? 'block' : 'none';
-    if (mobDot) mobDot.style.display = hasUnread ? 'block' : 'none';
+export function updateNotificationBadges(explicitUnreadCount = null) {
+    let unreadCount = explicitUnreadCount;
+    if (unreadCount === null) {
+        const items = buildActiveNotificationItems();
+        const lastRead = syncedNotifPrefs.lastReadAt || 0;
+        unreadCount = items.filter(item => (item.timestamp || 0) > lastRead).length;
+    }
+
+    const showBadge = unreadCount > 0 && Boolean(state.currentUser);
+    const label = unreadCount > 99 ? '99+' : String(unreadCount);
+
+    ['header-notif-badge', 'nav-notif-dot', 'mobile-notif-dot'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        if (showBadge) {
+            el.textContent = label;
+            el.style.display = 'inline-flex';
+        } else {
+            el.textContent = '';
+            el.style.display = 'none';
+        }
+    });
 }
 
 export function refreshNotificationCenterIfOpen() {
-    updateNotificationBadges();
     const modal = document.getElementById('modal-notif-center');
-    if (modal && (modal.classList.contains('active') || modal.style.display === 'flex')) {
+    const isOpen = modal && (modal.classList.contains('active') || modal.style.display === 'flex');
+    if (isOpen) {
+        const activeItems = buildActiveNotificationItems();
+        const maxTs = activeItems.reduce((m, item) => Math.max(m, item.timestamp || 0), 0);
+        if (maxTs > (syncedNotifPrefs.lastReadAt || 0)) {
+            syncedNotifPrefs.lastReadAt = Math.max(Date.now(), maxTs);
+            persistUserNotifPrefs();
+        }
+        updateNotificationBadges(0);
         renderNotificationCenter();
+    } else {
+        updateNotificationBadges();
     }
 }
 
@@ -1022,7 +1051,11 @@ export async function renderNotificationCenter() {
     }
 
     let notifItems = buildActiveNotificationItems(bcList);
-    updateNotificationBadges(notifItems.length);
+    const modalEl = document.getElementById('modal-notif-center');
+    const isModalOpen = modalEl && (modalEl.classList.contains('active') || modalEl.style.display === 'flex');
+    if (!isModalOpen) {
+        updateNotificationBadges();
+    }
 
     // Filter berdasarkan Tab
     if (currentNotifCenterTab === 'personal') {
@@ -1062,7 +1095,7 @@ export async function renderNotificationCenter() {
             }
                     </svg>
                 </div>
-                <div style="flex: 1; min-width: 0; cursor: pointer;" onclick="handleNotifItemClick('${item.url}')">
+                <div style="flex: 1; min-width: 0; cursor: pointer;" onclick="handleNotifItemClick('${item.url}', '${item.taskId || ''}', '${item.taskTipe || ''}')">
                     <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 2px;">
                         <span style="font-weight: 700; font-size: 13px; color: var(--text-primary); line-height: 1.3;">${item.title}</span>
                         <span style="font-size: 11px; color: var(--text-muted); flex-shrink: 0;">${timeAgo}</span>
@@ -1093,12 +1126,52 @@ export async function renderNotificationCenter() {
     }).join('');
 }
 
-export function handleNotifItemClick(url) {
-    closeNotificationCenterModal();
-    if (url && typeof window.switchView === 'function') {
-        const view = url.replace('/', '');
-        window.switchView(view || 'dashboard');
+export function openEditorTaskFromNotification(taskId, taskTipe = '', attempt = 0) {
+    if (!taskId) return;
+    const tasks = state.allEditorTasks || JSON.parse(localStorage.getItem('volabs_editor_tasks') || '[]');
+    const targetTask = tasks.find(x => String(x.id) === String(taskId));
+
+    if (targetTask) {
+        if (typeof window.switchEditorTab === 'function') {
+            window.switchEditorTab(targetTask.tipe === 'Video Podcast' ? 'podcast' : 'pembelajaran');
+        }
+        if (typeof window.openEditorTaskModal === 'function') {
+            window.openEditorTaskModal(targetTask.id);
+        }
+    } else if (attempt < 6) {
+        if (taskTipe && typeof window.switchEditorTab === 'function') {
+            window.switchEditorTab(taskTipe === 'Video Podcast' ? 'podcast' : 'pembelajaran');
+        }
+        setTimeout(() => openEditorTaskFromNotification(taskId, taskTipe, attempt + 1), 500);
     }
+}
+
+export function navigateToTargetFromNotif(url, explicitTaskId = '', explicitTaskTipe = '') {
+    closeNotificationCenterModal();
+    if (!url) return;
+
+    const [cleanPath, queryStr] = String(url).split('?');
+    let taskId = explicitTaskId;
+    if (!taskId && queryStr) {
+        try {
+            taskId = new URLSearchParams(queryStr).get('taskId') || '';
+        } catch (e) {}
+    }
+
+    const view = cleanPath.replace(/^\//, '') || 'dashboard';
+    if (typeof window.navigateTo === 'function') {
+        window.navigateTo(cleanPath || '/dashboard');
+    } else if (typeof window.switchView === 'function') {
+        window.switchView(view);
+    }
+
+    if ((view === 'studio-editor' || cleanPath === '/studio-editor') && taskId) {
+        setTimeout(() => openEditorTaskFromNotification(taskId, explicitTaskTipe), 120);
+    }
+}
+
+export function handleNotifItemClick(url, taskId = '', taskTipe = '') {
+    navigateToTargetFromNotif(url, taskId, taskTipe);
 }
 
 // User menghapus notifikasi dari tampilannya sendiri (sinkron ke Firestore antar perangkat)
@@ -1257,6 +1330,8 @@ export function initNotifications() {
     window.switchNotifTab = switchNotifTab;
     window.renderNotificationCenter = renderNotificationCenter;
     window.handleNotifItemClick = handleNotifItemClick;
+    window.navigateToTargetFromNotif = navigateToTargetFromNotif;
+    window.openEditorTaskFromNotification = openEditorTaskFromNotification;
     window.dismissUserNotif = dismissUserNotif;
     window.clearAllUserLocalNotifs = clearAllUserLocalNotifs;
     window.deleteBroadcastGlobal = deleteBroadcastGlobal;
@@ -1271,6 +1346,23 @@ export function initNotifications() {
     listenToStudioTaskAssignments();
     if (state.currentUser) {
         syncUserNotifPrefs();
+    }
+
+    // Dengarkan klik notifikasi dari Service Worker agar langsung menuju menu/tugas terkait
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', (event) => {
+            const msg = event && event.data;
+            if (!msg) return;
+            if (msg.action === 'navigateFromNotif' && msg.url) {
+                navigateToTargetFromNotif(msg.url);
+            } else if (msg.isFirebaseMessaging && msg.messageType === 'notification-clicked') {
+                const targetLink = (msg.fcmOptions && msg.fcmOptions.link)
+                    || (msg.data && msg.data.url)
+                    || (msg.notification && msg.notification.click_action)
+                    || '/';
+                navigateToTargetFromNotif(targetLink);
+            }
+        });
     }
 
     // Auto-prompt permission politely saat pertama kali web dibuka di Chrome/HP (sebelum install / login)

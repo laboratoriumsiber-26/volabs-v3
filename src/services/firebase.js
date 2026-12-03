@@ -379,7 +379,7 @@ export async function saveStudioTask(task, options = {}) {
                         window.dispatchPushViaGas({
                             title: pushTitle,
                             body: pushBody,
-                            url: '/studio-editor',
+                            url: `/studio-editor?taskId=${encodeURIComponent(taskId)}`,
                             tokens: uniqueTargetTokens
                         });
                     } else {

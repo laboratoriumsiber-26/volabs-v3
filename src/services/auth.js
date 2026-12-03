@@ -106,11 +106,19 @@ export function applyRBAC() {
     const canAccessEditor = !!(isAdmin || isEditor);
     const canAccessUploader = !!(isAdmin || isUploader);
 
-    // Menu Studio Editor Video (Khusus Editor / Admin)
+    // Khusus tampilan HP: jika relawan adalah Editor (bukan Admin), ganti slot Rencana Konten di bottom nav langsung ke Studio Editor agar mudah diakses
+    const navContentPlan = document.getElementById('nav-item-content-plan');
     const navStudioEditor = document.getElementById('nav-item-studio-editor');
     const mobileStudioEditor = document.getElementById('mobile-service-studio-editor');
+    const isMobileEditorDirect = Boolean(!isAdmin && isEditor);
+
+    if (navContentPlan) {
+        navContentPlan.classList.toggle('hide-on-mobile', isMobileEditorDirect);
+    }
     if (navStudioEditor) {
         navStudioEditor.classList.toggle('role-hidden', !canAccessEditor);
+        navStudioEditor.classList.toggle('hide-on-mobile', !isMobileEditorDirect);
+        navStudioEditor.classList.toggle('mobile-editor-slot', isMobileEditorDirect);
         navStudioEditor.style.display = canAccessEditor ? 'flex' : 'none';
         if (!canAccessEditor && (state.currentView === 'studio-editor' || state.currentView === 'studio-editor-detail') && typeof window.switchView === 'function') {
             window.switchView('dashboard');
@@ -185,6 +193,7 @@ export function applyRBAC() {
     if (typeof window.renderAbsensi === 'function') window.renderAbsensi();
     if (typeof window.updateApprovalBadge === 'function') window.updateApprovalBadge();
     if (typeof window.renderAsetVideo === 'function') window.renderAsetVideo();
+    if (typeof window.updateNotificationBadges === 'function') window.updateNotificationBadges();
 
     // Broadcast Button Control (Khusus Admin / DPL)
     const btnBroadcast = document.getElementById('btn-header-broadcast');

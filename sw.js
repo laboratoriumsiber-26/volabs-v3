@@ -125,15 +125,18 @@ self.addEventListener('fetch', (e) => {
     );
 });
 
-// Notification Click Handler (untuk notifikasi lokal non-FCM)
+// Notification Click Handler (untuk notifikasi lokal & fokus tab yang sudah terbuka)
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : '/';
+    const rawData = event.notification.data || {};
+    const fcmLink = rawData.FCM_MSG && (rawData.FCM_MSG.fcmOptions?.link || rawData.FCM_MSG.data?.url || rawData.FCM_MSG.notification?.click_action);
+    const targetUrl = fcmLink || rawData.url || '/';
 
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
             for (const client of clientList) {
                 if (client.url && 'focus' in client) {
+                    client.postMessage({ action: 'navigateFromNotif', url: targetUrl });
                     return client.focus();
                 }
             }
