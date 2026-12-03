@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "VoLabs PIPD",
-  "short_name": "VoLabs",
-  "description": "Platform Manajemen Relawan, Produksi Konten, Studio Video, Presensi, dan Pelaporan PIPD UIN Siber Syekh Nurjati Cirebon",
+  "name": "VoLABS PIPD",
+  "short_name": "VoLABS",
+  "description": "Sistem Manajemen Produksi Konten, Media Digital, dan Pelaporan PIPD UIN Siber Syekh Nurjati Cirebon",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

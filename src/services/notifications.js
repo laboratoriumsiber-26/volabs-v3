@@ -1101,46 +1101,51 @@ export async function renderNotificationCenter() {
         const cardBorder = isUnread ? 'rgba(188, 48, 95, 0.35)' : 'var(--border-color)';
 
         return `
-            <div class="notif-item-card" style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: ${cardBg}; border: 1px solid ${cardBorder}; transition: all 0.2s ease; position: relative;">
-                <div style="width: 38px; height: 38px; border-radius: 50%; background: ${iconBg}; color: ${iconColor}; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; position: relative;">
-                    <svg style="width: 18px; height: 18px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        ${isBc
-                ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path>'
-                : '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>'
-            }
-                    </svg>
-                    ${isUnread ? '<span style="position: absolute; top: 0; right: 0; width: 9px; height: 9px; background: #ef4444; border-radius: 50%; border: 1.5px solid var(--bg-primary, #fff);"></span>' : ''}
+            <div class="notif-item-card" style="display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border-radius: 12px; background: ${cardBg}; border: 1px solid ${cardBorder}; transition: all 0.2s ease; position: relative;">
+                <div style="display: flex; gap: 10px; align-items: flex-start;">
+                    <div style="width: 34px; height: 34px; border-radius: 50%; background: ${iconBg}; color: ${iconColor}; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; position: relative;">
+                        <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            ${isBc
+                    ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path>'
+                    : '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>'
+                }
+                        </svg>
+                        ${isUnread ? '<span style="position: absolute; top: 0; right: 0; width: 8px; height: 8px; background: #ef4444; border-radius: 50%; border: 1.5px solid var(--bg-primary, #fff);"></span>' : ''}
+                    </div>
+                    <div style="flex: 1; min-width: 0; cursor: pointer;" onclick="handleNotifItemClick('${item.url}', '${item.taskId || ''}', '${item.taskTipe || ''}', '${item.id}')">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 2px;">
+                            <span style="font-weight: 700; font-size: 12.5px; color: var(--text-primary); line-height: 1.3;">${item.title}</span>
+                            <span style="font-size: 10.5px; color: var(--text-muted); flex-shrink: 0;">${timeAgo}</span>
+                        </div>
+                        <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.4; word-break: break-word; margin-bottom: 4px;">
+                            ${item.body}
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10.5px; color: var(--text-muted);">
+                            <span>${(item.author && !item.author.toLowerCase().includes('admin')) ? (item.author + ' • ') : ''}${isBc ? 'Siaran Pengumuman' : 'Pembaruan Tugas'}</span>
+                            ${isUnread ? '<span style="background: rgba(239,68,68,0.12); color: #ef4444; padding: 1px 6px; border-radius: 999px; font-weight: 700; font-size: 10px;">Belum dibaca</span>' : ''}
+                        </div>
+                    </div>
                 </div>
-                <div style="flex: 1; min-width: 0; cursor: pointer;" onclick="handleNotifItemClick('${item.url}', '${item.taskId || ''}', '${item.taskTipe || ''}', '${item.id}')">
-                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 2px;">
-                        <span style="font-weight: 700; font-size: 13px; color: var(--text-primary); line-height: 1.3;">${item.title}</span>
-                        <span style="font-size: 11px; color: var(--text-muted); flex-shrink: 0;">${timeAgo}</span>
-                    </div>
-                    <div style="font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; word-break: break-word; margin-bottom: 4px;">
-                        ${item.body}
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted);">
-                        <span>${(item.author && !item.author.toLowerCase().includes('admin')) ? (item.author + ' • ') : ''}${isBc ? 'Siaran Pengumuman' : 'Pembaruan Tugas'}</span>
-                        ${isUnread ? '<span style="background: rgba(239,68,68,0.12); color: #ef4444; padding: 1px 6px; border-radius: 999px; font-weight: 700; font-size: 10px;">Belum dibaca</span>' : ''}
-                    </div>
-                </div>
-                <div style="display: flex; gap: 4px; flex-shrink: 0;">
-                    <button type="button" class="icon-btn" title="${isUnread ? 'Tandai sudah dibaca' : 'Tandai belum dibaca'}" onclick="toggleNotifUnread('${item.id}', event)" style="width: 26px; height: 26px; color: ${isUnread ? 'var(--primary)' : 'var(--text-muted)'}; padding: 0;">
-                        <svg style="width: 14px; height: 14px;" fill="${isUnread ? 'currentColor' : 'none'}" stroke="currentColor" viewBox="0 0 24 24">
+                <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; padding-top: 6px; border-top: 1px dashed var(--border-color);">
+                    <button type="button" class="btn-secondary" onclick="toggleNotifUnread('${item.id}', event)" style="padding: 3px 8px; font-size: 10.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; color: ${isUnread ? 'var(--primary)' : 'var(--text-muted)'}; border-color: ${isUnread ? 'rgba(188, 48, 95, 0.35)' : 'var(--border-color)'};">
+                        <svg style="width: 12px; height: 12px;" fill="${isUnread ? 'currentColor' : 'none'}" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
                         </svg>
+                        <span>${isUnread ? 'Tandai Dibaca' : 'Tandai Belum Dibaca'}</span>
                     </button>
                     ${isAdmin && item.canAdminDelete ? `
-                        <button type="button" class="icon-btn" title="Hapus Pengumuman Global (Admin)" onclick="deleteBroadcastGlobal('${item.id}', event)" style="width: 26px; height: 26px; color: #ef4444; padding: 0;">
-                            <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <button type="button" class="btn-secondary" onclick="deleteBroadcastGlobal('${item.id}', event)" style="padding: 3px 8px; font-size: 10.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">
+                            <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
                             </svg>
+                            <span>Hapus Global</span>
                         </button>
                     ` : ''}
-                    <button type="button" class="icon-btn" title="Hapus dari tampilan saya" onclick="dismissUserNotif('${item.id}', event)" style="width: 26px; height: 26px; color: var(--text-muted); padding: 0;">
-                        <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <button type="button" class="btn-secondary" onclick="dismissUserNotif('${item.id}', event)" style="padding: 3px 8px; font-size: 10.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted);">
+                        <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                         </svg>
+                        <span>Hapus</span>
                     </button>
                 </div>
             </div>

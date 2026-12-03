@@ -2903,6 +2903,237 @@
     border: none;
 }
 
+/* Native Mobile Proportional Scaling (Respects Device User Font Preferences across ALL views) */
+@media (max-width: 850px) {
+    html {
+        font-size: 84%; /* Compact native mobile proportion (~13.5px on 16px default) & scales with user's phone font setting */
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+    }
+
+    body {
+        font-size: 0.9rem;
+    }
+
+    .top-header {
+        padding: 0.42rem 0.75rem !important;
+    }
+
+    .brand-logo {
+        width: 28px !important;
+        height: 28px !important;
+    }
+
+    .brand-text h1 {
+        font-size: 0.92rem !important;
+    }
+
+    .brand-text span {
+        font-size: 0.62rem !important;
+    }
+
+    #user-nama {
+        font-size: 0.78rem !important;
+    }
+
+    #user-role {
+        font-size: 0.65rem !important;
+    }
+
+    .icon-btn {
+        width: 30px !important;
+        height: 30px !important;
+    }
+
+    .icon-btn svg {
+        width: 15px !important;
+        height: 15px !important;
+    }
+
+    .main-content {
+        margin-top: 48px !important;
+        padding-top: 0.6rem !important;
+        padding-left: max(0.7rem, env(safe-area-inset-left, 0.7rem)) !important;
+        padding-right: max(0.7rem, env(safe-area-inset-right, 0.7rem)) !important;
+    }
+
+    #main-content h2,
+    #main-content h3,
+    .subview-title,
+    .box-title {
+        font-size: 0.95rem !important;
+        line-height: 1.3 !important;
+    }
+
+    .mobile-service-menu {
+        padding: 0.8rem 0.7rem 0.65rem !important;
+        margin-bottom: 0.9rem !important;
+        border-radius: 12px !important;
+    }
+
+    .mobile-service-title {
+        font-size: 0.78rem !important;
+        margin-bottom: 0.65rem !important;
+    }
+
+    .mobile-service-grid {
+        gap: 0.45rem 0.3rem !important;
+    }
+
+    .mobile-service-icon {
+        width: 40px !important;
+        height: 40px !important;
+    }
+
+    .mobile-service-icon svg {
+        width: 19px !important;
+        height: 19px !important;
+    }
+
+    .mobile-service-label {
+        font-size: 0.68rem !important;
+    }
+
+    .stat-card {
+        padding: 0.7rem 0.65rem !important;
+    }
+
+    .stat-header {
+        margin-bottom: 0.45rem !important;
+    }
+
+    .stat-title {
+        font-size: 0.7rem !important;
+    }
+
+    .stat-icon {
+        width: 26px !important;
+        height: 26px !important;
+    }
+
+    .stat-icon svg {
+        width: 14px !important;
+        height: 14px !important;
+    }
+
+    .stat-value {
+        font-size: 1.25rem !important;
+    }
+
+    .stat-desc {
+        font-size: 0.66rem !important;
+    }
+
+    .box-card,
+    .content-card,
+    .profil-card,
+    .subview-card-form,
+    .card {
+        padding: 0.8rem 0.75rem !important;
+    }
+
+    .content-card *,
+    .profil-card *,
+    .box-card *,
+    .subview-card-form * {
+        max-width: 100%;
+    }
+
+    .kanban-column {
+        padding: 0.7rem !important;
+        min-width: 260px !important;
+    }
+
+    .kanban-col-header {
+        font-size: 0.82rem !important;
+    }
+
+    .kanban-card {
+        padding: 0.65rem !important;
+        font-size: 0.78rem !important;
+    }
+
+    .form-input,
+    .form-select,
+    .form-textarea,
+    .filter-select {
+        min-height: 36px !important;
+        padding: 0.45rem 0.6rem !important;
+        font-size: 0.78rem !important;
+    }
+
+    .form-label,
+    .form-group label {
+        font-size: 0.73rem !important;
+    }
+
+    .tab-btn,
+    .toggle-btn,
+    .btn-back-nav {
+        font-size: 0.73rem !important;
+        padding: 0.38rem 0.6rem !important;
+    }
+
+    .btn-primary,
+    .btn-secondary {
+        font-size: 0.75rem !important;
+        padding: 0.42rem 0.7rem !important;
+    }
+
+    .content-table th,
+    .content-table td {
+        padding: 0.5rem 0.55rem !important;
+        font-size: 0.74rem !important;
+    }
+
+    .modal-header {
+        padding: 0.75rem 0.95rem !important;
+    }
+
+    .modal-title {
+        font-size: 0.95rem !important;
+    }
+
+    .modal-body {
+        padding: 0.85rem 0.95rem 1.25rem !important;
+        gap: 0.75rem !important;
+        font-size: 0.82rem !important;
+    }
+
+    .modal-footer {
+        padding: 0.7rem 0.95rem !important;
+    }
+
+    .login-card h2 {
+        font-size: 1.35rem !important;
+    }
+
+    .login-card .form-control {
+        padding: 0.72rem 0.9rem !important;
+        font-size: 0.85rem !important;
+    }
+
+    .login-card .btn,
+    .login-card .install-pwa-btn {
+        padding: 0.7rem !important;
+        font-size: 0.85rem !important;
+    }
+
+    .bottom-nav {
+        padding-top: 0.38rem !important;
+        padding-bottom: calc(0.8rem + env(safe-area-inset-bottom, 0.5rem)) !important;
+    }
+
+    .bottom-nav .nav-item svg {
+        width: 19px !important;
+        height: 19px !important;
+    }
+
+    .bottom-nav .nav-item span {
+        font-size: 0.62rem !important;
+    }
+}
+
 /* Toast Notifications Animation */
 @keyframes toastSlideIn {
     from {
