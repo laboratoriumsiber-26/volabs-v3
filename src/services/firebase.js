@@ -159,7 +159,7 @@ export function setupFirebaseListeners() {
                 return timeB - timeA;
             });
             state.absensiList = list;
-            window.todayAbsensiList = list;
+            window.todayAbsensiList = filterAbsensiByDate(list);
             localStorage.setItem('volabs_cached_absensi', JSON.stringify(list));
             if (typeof window.renderTodayAbsensiList === 'function') {
                 window.renderTodayAbsensiList(list);
@@ -415,6 +415,43 @@ export async function deleteStudioTask(id) {
     return true;
 }
 
+// --- Absensi Helpers (Local Calendar Day) ---
+export function getLocalDateKey(dateInput = new Date()) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+export function getAbsensiDateKey(item) {
+    if (!item || typeof item !== 'object') return '';
+    if (typeof item.timestamp === 'number' && item.timestamp > 0) {
+        return getLocalDateKey(new Date(item.timestamp));
+    }
+    if (item.createdAt) {
+        const parsed = new Date(item.createdAt);
+        if (!isNaN(parsed.getTime())) {
+            return getLocalDateKey(parsed);
+        }
+    }
+    const raw = String(item.tanggal || '').trim();
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const dmyMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmyMatch) {
+        return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+    }
+    const parsedRaw = new Date(raw);
+    return !isNaN(parsedRaw.getTime()) ? getLocalDateKey(parsedRaw) : '';
+}
+
+export function filterAbsensiByDate(list, dateKey = getLocalDateKey(new Date())) {
+    const target = dateKey || getLocalDateKey(new Date());
+    return (list || []).filter(item => getAbsensiDateKey(item) === target);
+}
+
 // --- Absensi ---
 export async function saveAbsensiEntry(data) {
     if (!data) return false;
@@ -436,7 +473,7 @@ export async function saveAbsensiEntry(data) {
         lokasi: data.lokasi || '-',
         notulensi: data.notulensi || '',
         waktu: data.waktu || now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB',
-        tanggal: data.tanggal || now.toISOString().split('T')[0],
+        tanggal: data.tanggal || getLocalDateKey(now),
         timestamp: now.getTime(),
         createdAt: now.toISOString()
     };
@@ -445,7 +482,7 @@ export async function saveAbsensiEntry(data) {
     const currentList = state.absensiList || [];
     currentList.unshift(fullEntry);
     state.absensiList = currentList;
-    window.todayAbsensiList = currentList;
+    window.todayAbsensiList = filterAbsensiByDate(currentList);
     localStorage.setItem('volabs_cached_absensi', JSON.stringify(currentList));
 
     if (db) {
@@ -510,7 +547,7 @@ export async function getAbsensiList(force = false) {
     });
 
     state.absensiList = list;
-    window.todayAbsensiList = list;
+    window.todayAbsensiList = filterAbsensiByDate(list);
     localStorage.setItem('volabs_cached_absensi', JSON.stringify(list));
     return list;
 }
@@ -524,7 +561,7 @@ export async function deleteAbsensiEntry(id) {
     const itemToDelete = currentList.find(item => String(item.id).trim() === targetId);
     const updated = currentList.filter(item => String(item.id).trim() !== targetId);
     state.absensiList = updated;
-    window.todayAbsensiList = updated;
+    window.todayAbsensiList = filterAbsensiByDate(updated);
     localStorage.setItem('volabs_cached_absensi', JSON.stringify(updated));
 
     // 2. Delete from Firestore

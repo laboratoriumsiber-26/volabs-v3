@@ -4,7 +4,7 @@ import './styles/main.css';
 import { state } from './store/state.js';
 import { CONFIG, dataVolunteer } from './store/initialData.js';
 import { api } from './services/api.js';
-import { initFirebase, db } from './services/firebase.js';
+import { initFirebase, db, filterAbsensiByDate } from './services/firebase.js';
 import { checkAuth, applyRBAC, togglePassword, handleLogin, logout, showBannerAlert } from './services/auth.js';
 import { initRouter, navigateTo, switchView, handleRouteFromUrl } from './router/index.js';
 import { setRefreshLoading, cleanDate, formatTanggalIndo, getBulanFromTanggal, compressImage } from './utils/helpers.js';
@@ -96,7 +96,7 @@ export function purgeLegacyDummyData() {
         const cleanAbs = Array.isArray(storedAbs) ? storedAbs.filter(a => !String(a.id || '').toLowerCase().includes('dummy') && !String(a.nama || '').toLowerCase().includes('dummy') && !String(a.nama || '').toLowerCase().includes('test')) : [];
         localStorage.setItem('volabs_cached_absensi', JSON.stringify(cleanAbs));
         state.absensiList = cleanAbs;
-        window.todayAbsensiList = cleanAbs;
+        window.todayAbsensiList = filterAbsensiByDate(cleanAbs);
 
         const storedJur = JSON.parse(localStorage.getItem('volabs_cached_jurnal') || '[]');
         const cleanJur = Array.isArray(storedJur) ? storedJur.filter(j => !String(j.id || '').toLowerCase().includes('dummy') && !String(j.kegiatan || '').toLowerCase().includes('test dummy')) : [];
@@ -179,7 +179,7 @@ export async function refreshData() {
                     }
                 });
                 state.absensiList = absList;
-                window.todayAbsensiList = absList;
+                window.todayAbsensiList = filterAbsensiByDate(absList);
                 localStorage.setItem('volabs_cached_absensi', JSON.stringify(absList));
 
                 // 5. Sync Jurnal

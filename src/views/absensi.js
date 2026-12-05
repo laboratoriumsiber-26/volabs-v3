@@ -2,7 +2,7 @@
 import { state } from '../store/state.js';
 import { dataVolunteer } from '../store/initialData.js';
 import { api } from '../services/api.js';
-import { db, saveAbsensiEntry, getAbsensiList, deleteAbsensiEntry } from '../services/firebase.js';
+import { db, saveAbsensiEntry, getAbsensiList, deleteAbsensiEntry, getLocalDateKey, getAbsensiDateKey } from '../services/firebase.js';
 import { showCustomDialog } from '../utils/dialog.js';
 import { getSkeletonAttendance } from '../utils/skeleton.js';
 
@@ -269,10 +269,15 @@ export const absensiTemplate = `
 
             <!-- MONITORING ABSENSI -->
             <div id="absensi-monitor" class="absensi-subview box-card">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 15px;">
-                    <h3 style="font-size: 1.1rem; color: var(--text-main);">Daftar Kehadiran Hari Ini</h3>
-                    <button class="btn-outline" onclick="loadMonitoring()"
-                        style="padding: 6px 12px; font-size: 12px;">Refresh</button>
+                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom: 15px;">
+                    <h3 id="absensi-monitor-title" style="font-size: 1.1rem; color: var(--text-main); margin:0;">Daftar Kehadiran Hari Ini</h3>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <input type="date" id="abs-monitor-date" class="filter-select"
+                            onchange="window.renderTodayAbsensiList && window.renderTodayAbsensiList(window.state?.absensiList || [])"
+                            style="min-height: 32px; padding: 4px 8px; font-size: 12px; width: auto;" title="Filter Tanggal Kehadiran">
+                        <button class="btn-outline" onclick="loadMonitoring()"
+                            style="padding: 6px 12px; font-size: 12px;">Refresh</button>
+                    </div>
                 </div>
                 <div id="absensi-list-container">
                     ${getSkeletonAttendance(3)}
@@ -314,6 +319,10 @@ export function switchAbsensiTab(tab) {
             viewMonitor.classList.add("active");
         }
         stopKamera();
+        const monitorDateEl = document.getElementById("abs-monitor-date");
+        if (monitorDateEl && !monitorDateEl.value) {
+            monitorDateEl.value = getLocalDateKey(new Date());
+        }
         loadMonitoring();
     }
 }
@@ -790,6 +799,8 @@ export async function submitAbsensi() {
         showCustomDialog({ title: "Berhasil", message: "Data absensi berhasil dicatat!", confirmText: "Tutup" });
         document.getElementById("form-absensi").reset();
         resetFoto();
+        const monitorDateEl = document.getElementById("abs-monitor-date");
+        if (monitorDateEl) monitorDateEl.value = getLocalDateKey(new Date());
         switchAbsensiTab('monitor');
         await loadMonitoring();
     } catch (err) {
@@ -803,10 +814,32 @@ export function renderTodayAbsensiList(list) {
     const c = document.getElementById("absensi-list-container");
     if (!c) return;
 
-    // Filter out Administrator Sistem dari daftar kehadiran
+    const todayKey = getLocalDateKey(new Date());
+    const dateEl = document.getElementById("abs-monitor-date");
+    if (dateEl && !dateEl.value) {
+        dateEl.value = todayKey;
+    }
+    const targetDateKey = (dateEl && dateEl.value) ? dateEl.value : todayKey;
+    const isViewingToday = targetDateKey === todayKey;
+
+    const titleEl = document.getElementById("absensi-monitor-title");
+    if (titleEl) {
+        if (isViewingToday) {
+            titleEl.textContent = "Daftar Kehadiran Hari Ini";
+        } else {
+            const parsedDate = new Date(targetDateKey + "T00:00:00");
+            const dateLabel = !isNaN(parsedDate.getTime())
+                ? parsedDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+                : targetDateKey;
+            titleEl.textContent = `Daftar Kehadiran (${dateLabel})`;
+        }
+    }
+
+    // Filter STRICTLY by selected calendar day (default: Hari Ini) and exclude Administrator Sistem
     const volunteerList = (list || []).filter(item => {
         const n = (item.nama || '').trim();
-        return n && n !== 'Administrator Sistem' && !n.toLowerCase().includes('admin');
+        if (!n || n === 'Administrator Sistem' || n.toLowerCase().includes('admin')) return false;
+        return getAbsensiDateKey(item) === targetDateKey;
     });
 
     const isUserAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
@@ -814,7 +847,8 @@ export function renderTodayAbsensiList(list) {
     if (volunteerList && volunteerList.length > 0) {
         c.innerHTML = volunteerList.map(item => {
             const timeStr = item.waktu || (item.createdAt ? new Date(item.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB' : '-');
-            const dateStr = item.tanggal ? ` (${item.tanggal})` : '';
+            const displayDate = getAbsensiDateKey(item) || item.tanggal || '';
+            const dateStr = displayDate ? ` (${displayDate})` : '';
             return `
             <div class="att-card" style="display:flex; gap:12px; align-items:flex-start; padding:12px; background:var(--bg-secondary); border-radius:10px; margin-bottom:10px; border:1px solid var(--border-color);">
                 <img src="${item.foto}" class="att-img" style="width:58px; height:58px; border-radius:8px; object-fit:cover; flex-shrink:0; cursor:pointer;" onclick="if(window.showCustomDialog) window.showCustomDialog({title:'Foto Bukti Presensi', message:'<div style=\\'text-align:center\\'><img src=\\'${item.foto}\\' style=\\'max-width:100%; max-height:60vh; border-radius:8px; object-fit:contain;\\'></div>', confirmText:'Tutup'})" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(item.nama || 'Volunteer')}&background=10b981&color=fff'">
@@ -843,7 +877,10 @@ export function renderTodayAbsensiList(list) {
             `;
         }).join('');
     } else {
-        c.innerHTML = `<div style="text-align:center; padding: 30px; color: var(--text-muted);">Belum ada data absensi hari ini.</div>`;
+        const emptyText = isViewingToday
+            ? "Belum ada data absensi hari ini."
+            : "Tidak ada data absensi pada tanggal tersebut.";
+        c.innerHTML = `<div style="text-align:center; padding: 30px; color: var(--text-muted);">${emptyText}</div>`;
     }
 }
 
@@ -918,6 +955,10 @@ export async function loadMonitoring() {
 
 export function renderAbsensi() {
     initVolunteerData();
+    const monitorDateEl = document.getElementById("abs-monitor-date");
+    if (monitorDateEl) {
+        monitorDateEl.value = getLocalDateKey(new Date());
+    }
     const isUserAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
     const absNamaField = document.getElementById("abs-nama");
     if (absNamaField) {

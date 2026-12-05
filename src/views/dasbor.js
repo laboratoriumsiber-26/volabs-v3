@@ -4,6 +4,7 @@ import { CONFIG } from '../store/initialData.js';
 import { api } from '../services/api.js';
 import { getSkeletonStatNumber, getSkeletonBreakdown } from '../utils/skeleton.js';
 import { cleanDate, formatTanggalIndo } from '../utils/helpers.js';
+import { filterAbsensiByDate } from '../services/firebase.js';
 
 let currentRecentFilter = 'all';
 
@@ -130,7 +131,7 @@ export const dasborTemplate = `
                 <!-- 3. Presensi Kehadiran -->
                 <div class="stat-card" onclick="switchView('absensi')" style="cursor: pointer;">
                     <div class="stat-header">
-                        <span class="stat-title">Presensi Relawan</span>
+                        <span class="stat-title">Presensi Hari Ini</span>
                         <div class="stat-icon" style="color: #10b981;">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -140,7 +141,7 @@ export const dasborTemplate = `
                         </div>
                     </div>
                     <div class="stat-value" id="stat-absensi-val" style="color: #10b981;">${getSkeletonStatNumber()}</div>
-                    <div class="stat-desc" id="stat-absensi-sub">Total kehadiran terekam</div>
+                    <div class="stat-desc" id="stat-absensi-sub">0 Hari Ini · 0 Total terekam</div>
                 </div>
 
                 <!-- 4. Jurnal Kegiatan KKN -->
@@ -398,6 +399,11 @@ export function renderDashboard() {
     const doneEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Selesai" || t.status === "Disetujui").length;
     const processEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Sedang Dikerjakan" || t.status === "Sedang Diedit" || t.status === "Menunggu Review Admin" || t.status === "Siap Direview" || t.status === "Perlu Revisi" || t.status === "Revisi").length;
 
+    const todayAbsensi = filterAbsensiByDate(state.absensiList || []);
+    const todayAbsensiCount = todayAbsensi.filter(a => {
+        const n = (a.nama || '').trim();
+        return n && n !== 'Administrator Sistem' && !n.toLowerCase().includes('admin');
+    }).length;
     const totalAbsensi = (state.absensiList || []).length;
     const totalJurnal = (state.allJurnalDataAdmin || []).length;
 
@@ -417,8 +423,8 @@ export function renderDashboard() {
     if (elVideoVal) elVideoVal.textContent = totalEditorTasks;
     if (elVideoSub) elVideoSub.textContent = `${doneEditorTasks} Selesai · ${processEditorTasks} Sedang Diedit`;
 
-    if (elAbsensiVal) elAbsensiVal.textContent = totalAbsensi;
-    if (elAbsensiSub) elAbsensiSub.textContent = `Total kehadiran relawan`;
+    if (elAbsensiVal) elAbsensiVal.textContent = todayAbsensiCount;
+    if (elAbsensiSub) elAbsensiSub.textContent = `${todayAbsensiCount} Hari Ini · ${totalAbsensi} Total terekam`;
 
     if (elJurnalVal) elJurnalVal.textContent = totalJurnal;
     if (elJurnalSub) elJurnalSub.textContent = `Total logbook terisi`;

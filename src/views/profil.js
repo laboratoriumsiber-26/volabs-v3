@@ -2,7 +2,7 @@
 import { state } from '../store/state.js';
 import { dataVolunteer } from '../store/initialData.js';
 import { api } from '../services/api.js';
-import { db } from '../services/firebase.js';
+import { db, filterAbsensiByDate } from '../services/firebase.js';
 import { showCustomDialog } from '../utils/dialog.js';
 import { getDivisiMeta, getInitials, formatWaNumber, cleanWaForUrl } from '../utils/helpers.js';
 import { navigateTo } from '../router/index.js';
@@ -806,10 +806,8 @@ export function openDetailProfilModal(userName, triggerNavigate = true) {
     if (waBtn) waBtn.href = waUrl;
 
     const statAbsenEl = document.getElementById('modal-profil-stat-absen');
-    let hasAbsenToday = false;
-    if (window.todayAbsensiList && Array.isArray(window.todayAbsensiList)) {
-        hasAbsenToday = window.todayAbsensiList.some(item => (item.nama || '').trim().toLowerCase() === resolvedName.trim().toLowerCase());
-    }
+    const todayAbsList = filterAbsensiByDate(state.absensiList || window.todayAbsensiList || []);
+    const hasAbsenToday = todayAbsList.some(item => (item.nama || '').trim().toLowerCase() === resolvedName.trim().toLowerCase());
     if (statAbsenEl) {
         if (hasAbsenToday) {
             statAbsenEl.textContent = 'Sudah Hadir';
