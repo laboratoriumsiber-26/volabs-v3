@@ -160,7 +160,7 @@ export function setupFirebaseListeners() {
             });
             state.absensiList = list;
             window.todayAbsensiList = filterAbsensiByDate(list);
-            localStorage.setItem('volabs_cached_absensi', JSON.stringify(list));
+            saveAbsensiCacheSafely(list);
             if (typeof window.renderTodayAbsensiList === 'function') {
                 window.renderTodayAbsensiList(list);
             }
@@ -452,11 +452,50 @@ export function filterAbsensiByDate(list, dateKey = getLocalDateKey(new Date()))
     return (list || []).filter(item => getAbsensiDateKey(item) === target);
 }
 
+export function extractDriveFileId(itemOrUrl) {
+    if (!itemOrUrl) return '';
+    if (typeof itemOrUrl === 'object') {
+        if (itemOrUrl.driveFileId) return String(itemOrUrl.driveFileId).trim();
+        itemOrUrl = itemOrUrl.driveUrl || itemOrUrl.foto || '';
+    }
+    const str = String(itemOrUrl).trim();
+    if (!str || str.startsWith('data:')) return '';
+    const m1 = str.match(/\/d\/([a-zA-Z0-9_-]{10,})/);
+    if (m1 && m1[1]) return m1[1];
+    const m2 = str.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+    if (m2 && m2[1]) return m2[1];
+    return '';
+}
+
+function saveAbsensiCacheSafely(list) {
+    try {
+        const compact = (list || []).slice(0, 40).map((item, idx) => {
+            // Hindari memenuhi kuota 5MB localStorage oleh foto base64 lama
+            if (idx >= 5 && item && typeof item.foto === 'string' && item.foto.startsWith('data:image')) {
+                return { ...item, foto: '' };
+            }
+            return item;
+        });
+        localStorage.setItem('volabs_cached_absensi', JSON.stringify(compact));
+    } catch (e) {
+        try {
+            const stripped = (list || []).slice(0, 25).map(item => (
+                item && typeof item.foto === 'string' && item.foto.startsWith('data:image')
+                    ? { ...item, foto: '' }
+                    : item
+            ));
+            localStorage.setItem('volabs_cached_absensi', JSON.stringify(stripped));
+        } catch (_) {
+            // Abaikan QuotaExceededError agar tidak memblokir penyimpanan Firestore
+        }
+    }
+}
+
 // --- Absensi ---
 export async function saveAbsensiEntry(data) {
     if (!data) return false;
     const now = new Date();
-    const entryId = `ABS-${now.getTime()}-${Math.floor(Math.random() * 1000)}`;
+    const entryId = data.id || `ABS-${now.getTime()}-${Math.floor(Math.random() * 1000)}`;
     const fullEntry = {
         id: entryId,
         nama: data.nama || '',
@@ -468,6 +507,8 @@ export async function saveAbsensiEntry(data) {
         jurusan: data.jurusan || '',
         wa: data.wa || '',
         foto: data.foto || '',
+        driveFileId: data.driveFileId || '',
+        driveUrl: data.driveUrl || '',
         lat: data.lat || '-',
         lon: data.lon || '-',
         lokasi: data.lokasi || '-',
@@ -478,21 +519,15 @@ export async function saveAbsensiEntry(data) {
         createdAt: now.toISOString()
     };
 
-    // Update local cache
-    const currentList = state.absensiList || [];
-    currentList.unshift(fullEntry);
+    if (db) {
+        await db.collection('absensi').doc(entryId).set(fullEntry);
+    }
+
+    // Update local cache safely after Firestore succeeds
+    const currentList = [fullEntry, ...(state.absensiList || []).filter(item => item.id !== entryId)];
     state.absensiList = currentList;
     window.todayAbsensiList = filterAbsensiByDate(currentList);
-    localStorage.setItem('volabs_cached_absensi', JSON.stringify(currentList));
-
-    if (db) {
-        try {
-            await db.collection('absensi').doc(entryId).set(fullEntry);
-            return fullEntry;
-        } catch (err) {
-            console.error("Firestore saveAbsensiEntry error:", err);
-        }
-    }
+    saveAbsensiCacheSafely(currentList);
     return fullEntry;
 }
 
@@ -548,7 +583,7 @@ export async function getAbsensiList(force = false) {
 
     state.absensiList = list;
     window.todayAbsensiList = filterAbsensiByDate(list);
-    localStorage.setItem('volabs_cached_absensi', JSON.stringify(list));
+    saveAbsensiCacheSafely(list);
     return list;
 }
 
@@ -562,7 +597,7 @@ export async function deleteAbsensiEntry(id) {
     const updated = currentList.filter(item => String(item.id).trim() !== targetId);
     state.absensiList = updated;
     window.todayAbsensiList = filterAbsensiByDate(updated);
-    localStorage.setItem('volabs_cached_absensi', JSON.stringify(updated));
+    saveAbsensiCacheSafely(updated);
 
     // 2. Delete from Firestore
     if (db) {
@@ -573,24 +608,21 @@ export async function deleteAbsensiEntry(id) {
         }
     }
 
-    // 3. Delete from Google Drive via GAS
+    // 3. Delete from Google Drive via GAS (uses code.gs action: delete_photo)
     try {
-        const gasUrl = (import.meta.env && import.meta.env.VITE_APPS_SCRIPT_URL) || "https://script.google.com/macros/s/AKfycbyUoLHplV-EtQRfWlezqY6cIMZIzZm4ag-WMYqPoScTwoVp-XsGzL7MOITPn3SSpthy/exec";
-        fetch(gasUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-                action: "delete_absensi",
-                id: targetId,
-                nama: itemToDelete ? itemToDelete.nama : "",
-                foto: itemToDelete ? itemToDelete.foto : "",
-                tanggal: itemToDelete ? itemToDelete.tanggal : "",
-                waktu: itemToDelete ? itemToDelete.waktu : "",
-                createdAt: itemToDelete ? itemToDelete.createdAt : "",
-                timestamp: itemToDelete ? itemToDelete.timestamp : ""
-            })
-        }).catch((e) => console.log("Google Drive photo delete notice:", e));
+        const driveFileId = extractDriveFileId(itemToDelete);
+        if (driveFileId) {
+            const gasUrl = (import.meta.env && import.meta.env.VITE_APPS_SCRIPT_URL) || "https://script.google.com/macros/s/AKfycbyUoLHplV-EtQRfWlezqY6cIMZIzZm4ag-WMYqPoScTwoVp-XsGzL7MOITPn3SSpthy/exec";
+            fetch(gasUrl, {
+                method: "POST",
+                mode: "no-cors",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                    action: "delete_photo",
+                    driveFileId: driveFileId
+                })
+            }).catch((e) => console.log("Google Drive photo delete notice:", e));
+        }
     } catch (e) {}
 
     return true;

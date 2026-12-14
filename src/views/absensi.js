@@ -2,7 +2,7 @@
 import { state } from '../store/state.js';
 import { dataVolunteer } from '../store/initialData.js';
 import { api } from '../services/api.js';
-import { db, saveAbsensiEntry, getAbsensiList, deleteAbsensiEntry, getLocalDateKey, getAbsensiDateKey } from '../services/firebase.js';
+import { db, saveAbsensiEntry, getAbsensiList, deleteAbsensiEntry, getLocalDateKey, getAbsensiDateKey, extractDriveFileId } from '../services/firebase.js';
 import { showCustomDialog } from '../utils/dialog.js';
 import { getSkeletonAttendance } from '../utils/skeleton.js';
 
@@ -288,7 +288,128 @@ export const absensiTemplate = `
         <!-- SECTION JURNAL HARIAN KKN -->
 `;
 
-let absLat = "", absLon = "", absLokasi = "Mencari alamat...", absFotoBase64 = "", absIsFront = true, absStreamObj = null;
+let absLat = "", absLon = "", absLokasi = "Mencari alamat...", absFotoBase64 = "", absIsFront = true, absStreamObj = null, absGeoPromise = null;
+
+function resolveVolunteerKey(inputNama) {
+    if (!inputNama) return null;
+    if (dataVolunteer[inputNama]) return inputNama;
+    const target = String(inputNama).trim().toLowerCase();
+    return Object.keys(dataVolunteer).find(k => k.trim().toLowerCase() === target) || null;
+}
+
+function setGeoLocationDisplay(lat, lon, addressText) {
+    absLat = Number(lat).toFixed(7);
+    absLon = Number(lon).toFixed(7);
+    absLokasi = addressText || `Lat: ${absLat}, Lon: ${absLon}`;
+    const coordsEl = document.getElementById("abs-coords");
+    const addrEl = document.getElementById("abs-address");
+    if (coordsEl) coordsEl.innerText = `Lat: ${absLat} Lon: ${absLon}`;
+    if (addrEl) addrEl.innerText = absLokasi;
+}
+
+async function detectAbsensiLocation(showBlockedPrompt = false) {
+    if (absGeoPromise) return absGeoPromise;
+
+    absGeoPromise = (async () => {
+        const addrEl = document.getElementById("abs-address");
+        if (addrEl && (!absLat || absLat === "-")) {
+            addrEl.innerText = "Sedang mendeteksi lokasi...";
+        }
+
+        const fetchAddressFromOSM = async (lat, lon) => {
+            try {
+                const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
+                const d = await r.json();
+                absLokasi = d.display_name ? d.display_name.split(',').slice(0, 4).join(',') : "Lokasi akurat";
+                if (addrEl) addrEl.innerText = absLokasi;
+            } catch (e) {
+                absLokasi = `Lat: ${lat}, Lon: ${lon}`;
+                if (addrEl) addrEl.innerText = absLokasi;
+            }
+        };
+
+        const applyCoords = (lat, lon) => {
+            setGeoLocationDisplay(lat, lon, "Mengambil alamat...");
+            fetchAddressFromOSM(absLat, absLon);
+            return true;
+        };
+
+        const getPos = (options) => new Promise((resolve, reject) => {
+            if (!navigator.geolocation) return reject(new Error("No geolocation"));
+            navigator.geolocation.getCurrentPosition(resolve, reject, options);
+        });
+
+        // 1. Coba GPS Akurat -> GPS Cepat (Cache/Low Accuracy)
+        try {
+            const pos = await getPos({ enableHighAccuracy: true, timeout: 5500, maximumAge: 15000 });
+            return applyCoords(pos.coords.latitude, pos.coords.longitude);
+        } catch (_) {
+            try {
+                const pos2 = await getPos({ enableHighAccuracy: false, timeout: 6500, maximumAge: 120000 });
+                return applyCoords(pos2.coords.latitude, pos2.coords.longitude);
+            } catch (_) {
+                // Lanjut ke IP Geolocation multi-provider fallback
+            }
+        }
+
+        // 2. Fallback Multi-Provider IP Geolocation jika GPS perangkat terblokir/timeout
+        const ipProviders = [
+            async () => {
+                const r = await fetch('https://ipwho.is/');
+                const d = await r.json();
+                if (d && d.success && d.latitude && d.longitude) {
+                    return { lat: d.latitude, lon: d.longitude, loc: [d.city, d.region, d.country].filter(Boolean).join(', ') };
+                }
+                throw new Error("ipwho failed");
+            },
+            async () => {
+                const r = await fetch('https://get.geojs.io/v1/ip/geo.json');
+                const d = await r.json();
+                if (d && d.latitude && d.longitude) {
+                    return { lat: d.latitude, lon: d.longitude, loc: [d.city, d.region, d.country].filter(Boolean).join(', ') };
+                }
+                throw new Error("geojs failed");
+            },
+            async () => {
+                const r = await fetch('https://ipapi.co/json/');
+                const d = await r.json();
+                if (d && d.latitude && d.longitude) {
+                    return { lat: d.latitude, lon: d.longitude, loc: [d.city, d.region, d.country_name].filter(Boolean).join(', ') };
+                }
+                throw new Error("ipapi failed");
+            }
+        ];
+
+        for (const provider of ipProviders) {
+            try {
+                const info = await provider();
+                setGeoLocationDisplay(info.lat, info.lon, (info.loc || "Lokasi Jaringan") + " (Perkiraan Jaringan)");
+                return true;
+            } catch (_) {}
+        }
+
+        absLat = "-";
+        absLon = "-";
+        absLokasi = "Lokasi Tidak Terdeteksi (GPS Wajib Aktif)";
+        const coordsEl = document.getElementById("abs-coords");
+        if (coordsEl) coordsEl.innerText = "Lat: - Lon: -";
+        if (addrEl) addrEl.innerText = absLokasi;
+        if (showBlockedPrompt) {
+            showCustomDialog({
+                title: "Wajib Aktifkan GPS",
+                message: "Sistem mewajibkan deteksi lokasi (GPS) untuk absensi agar posisi penugasan Anda tercatat. Mohon izinkan akses lokasi di browser/perangkat Anda.",
+                confirmText: "Mengerti"
+            });
+        }
+        return false;
+    })();
+
+    try {
+        return await absGeoPromise;
+    } finally {
+        absGeoPromise = null;
+    }
+}
 
 export function switchAbsensiTab(tab) {
     const btnForm = document.getElementById("tab-btn-form");
@@ -369,7 +490,7 @@ export function initVolunteerData() {
 }
 
 export function handleAbsensiNama() {
-    const inputNama = document.getElementById("abs-nama").value;
+    const inputNama = (document.getElementById("abs-nama")?.value || "").trim();
     const fields = {
         jabatan: document.getElementById("abs-jabatan"),
         semester: document.getElementById("abs-semester"),
@@ -378,30 +499,71 @@ export function handleAbsensiNama() {
         nim: document.getElementById("abs-nim"),
         wa: document.getElementById("abs-wa")
     };
-    if (dataVolunteer[inputNama]) {
-        const d = dataVolunteer[inputNama];
+    const matchedKey = resolveVolunteerKey(inputNama);
+    if (matchedKey && dataVolunteer[matchedKey]) {
+        const d = dataVolunteer[matchedKey];
         if (fields.jabatan) fields.jabatan.value = d.div || "";
         if (fields.semester) fields.semester.value = d.smt || "";
         if (fields.fakultas) fields.fakultas.value = d.fak || "";
         if (fields.jurusan) fields.jurusan.value = d.jur || "";
         if (fields.nim) fields.nim.value = d.nim || "";
-        if (fields.wa) fields.wa.value = d.wa ? d.wa.replace(/^62|^0/, "") : "";
+        if (fields.wa) fields.wa.value = d.wa ? String(d.wa).replace(/^62|^0/, "") : "";
 
+        // Kunci hanya field yang sudah terisi lengkap agar field kosong tetap bisa dilengkapi user
         Object.values(fields).forEach(f => {
             if (f) {
-                f.readOnly = true;
-                f.style.backgroundColor = 'var(--bg-tertiary)';
+                const hasVal = String(f.value || "").trim() !== "";
+                f.readOnly = hasVal;
+                f.style.backgroundColor = hasVal ? 'var(--bg-tertiary)' : 'var(--bg-secondary)';
             }
         });
     } else {
+        let savedProfile = null;
+        try {
+            const cacheKey = `volabs_absensi_profile_${(state.currentUser?.username || inputNama || 'guest').toLowerCase()}`;
+            savedProfile = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        } catch (_) {}
+
+        if (savedProfile) {
+            if (fields.jabatan && !fields.jabatan.value) fields.jabatan.value = savedProfile.jabatan || state.currentUser?.divisi || "";
+            if (fields.semester && !fields.semester.value) fields.semester.value = savedProfile.semester || "";
+            if (fields.fakultas && !fields.fakultas.value) fields.fakultas.value = savedProfile.fakultas || "";
+            if (fields.jurusan && !fields.jurusan.value) fields.jurusan.value = savedProfile.jurusan || "";
+            if (fields.nim && !fields.nim.value) fields.nim.value = savedProfile.nim || "";
+            if (fields.wa && !fields.wa.value) fields.wa.value = savedProfile.wa ? String(savedProfile.wa).replace(/^\+?62|^0/, "") : "";
+        } else {
+            if (fields.jabatan && !fields.jabatan.value && state.currentUser?.divisi) {
+                fields.jabatan.value = state.currentUser.divisi;
+            }
+        }
         Object.values(fields).forEach(f => {
             if (f) {
-                f.value = "";
                 f.readOnly = false;
                 f.style.backgroundColor = 'var(--bg-secondary)';
             }
         });
     }
+}
+
+async function openCameraStreamWithFallback(preferFront) {
+    const facing = preferFront ? "user" : "environment";
+    const candidates = [
+        { video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: facing }, audio: false },
+        { video: true, audio: false }
+    ];
+    let lastErr = null;
+    for (const constraints of candidates) {
+        try {
+            return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+            lastErr = err;
+            if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+                throw err;
+            }
+        }
+    }
+    throw lastErr || new Error("Kamera tidak dapat diakses");
 }
 
 export async function startKamera() {
@@ -410,24 +572,27 @@ export async function startKamera() {
     const loadingText = document.getElementById("abs-loading");
     if (loadingText) {
         loadingText.style.display = "block";
-        loadingText.innerText = "Mengakses Kamera...";
+        loadingText.innerText = "Mengakses Kamera & GPS...";
     }
+
+    // Mulai deteksi lokasi paralel agar GPS sudah siap saat tombol Jepret Foto ditekan
+    detectAbsensiLocation(false);
 
     if (absStreamObj) absStreamObj.getTracks().forEach(t => t.stop());
     try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("Browser tidak mendukung akses kamera HTTPS");
+        }
         const isDesktop = window.innerWidth > 850;
-        const videoConstraints = {
-            facingMode: absIsFront ? "user" : "environment",
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-        };
-        absStreamObj = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
+        absStreamObj = await openCameraStreamWithFallback(absIsFront);
         if (absVideo) {
             absVideo.srcObject = absStreamObj;
             absVideo.style.display = "block";
             absVideo.style.transform = absIsFront ? "scaleX(-1)" : "scaleX(1)";
+            try { await absVideo.play(); } catch (_) {}
 
-            absVideo.onloadedmetadata = () => {
+            const applyRatio = () => {
+                if (!absVideo.videoWidth || !absVideo.videoHeight) return;
                 const ratio = absVideo.videoWidth / absVideo.videoHeight;
                 const wrapper = document.querySelector('.viewport-wrapper');
                 if (wrapper) {
@@ -442,6 +607,8 @@ export async function startKamera() {
                     }
                 }
             };
+            absVideo.onloadedmetadata = applyRatio;
+            applyRatio();
         }
 
         if (absOverlay) absOverlay.style.display = "flex";
@@ -462,66 +629,6 @@ export async function startKamera() {
         showCustomDialog({ title: "Error Kamera", message: "Gagal mengakses kamera. Mohon izinkan akses kamera di pengaturan browser Anda.", confirmText: "Tutup" });
         return;
     }
-
-    const addrEl = document.getElementById("abs-address");
-    if (addrEl) addrEl.innerText = "Sedang mendeteksi lokasi...";
-
-    const fetchAddressFromOSM = async (lat, lon) => {
-        try {
-            const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
-            const d = await r.json();
-            absLokasi = d.display_name ? d.display_name.split(',').slice(0, 4).join(',') : "Lokasi akurat";
-            if (addrEl) addrEl.innerText = absLokasi;
-        } catch (e) {
-            absLokasi = `Lat: ${lat}, Lon: ${lon}`;
-            if (addrEl) addrEl.innerText = absLokasi;
-        }
-    };
-
-    const applyCoords = (lat, lon) => {
-        absLat = Number(lat).toFixed(7);
-        absLon = Number(lon).toFixed(7);
-        const coordsEl = document.getElementById("abs-coords");
-        if (coordsEl) coordsEl.innerText = `Lat: ${absLat} Lon: ${absLon}`;
-        fetchAddressFromOSM(absLat, absLon);
-    };
-
-    const tryIpFallback = async () => {
-        try {
-            const r = await fetch('https://ipwho.is/');
-            const d = await r.json();
-            if (d && d.success && d.latitude && d.longitude) {
-                absLat = Number(d.latitude).toFixed(7);
-                absLon = Number(d.longitude).toFixed(7);
-                const coordsEl = document.getElementById("abs-coords");
-                if (coordsEl) coordsEl.innerText = `Lat: ${absLat} Lon: ${absLon}`;
-                absLokasi = [d.city, d.region, d.country].filter(Boolean).join(', ');
-                if (addrEl) addrEl.innerText = absLokasi + " (Perkiraan Jaringan)";
-                return;
-            }
-            throw new Error("IP Geolocation failed");
-        } catch (e) {
-            absLat = "-"; absLon = "-"; absLokasi = "Lokasi Tidak Terdeteksi (GPS Wajib Aktif)";
-            const coordsEl = document.getElementById("abs-coords");
-            if (coordsEl) coordsEl.innerText = "Lat: - Lon: -";
-            if (addrEl) addrEl.innerText = absLokasi;
-            showCustomDialog({ title: "Wajib Aktifkan GPS", message: "Sistem mewajibkan deteksi lokasi (GPS) untuk absensi agar posisi penugasan Anda tercatat. Mohon izinkan akses lokasi di browser/perangkat Anda.", confirmText: "Mengerti" });
-        }
-    };
-
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(pos => {
-            applyCoords(pos.coords.latitude, pos.coords.longitude);
-        }, err1 => {
-            navigator.geolocation.getCurrentPosition(pos2 => {
-                applyCoords(pos2.coords.latitude, pos2.coords.longitude);
-            }, err2 => {
-                tryIpFallback();
-            }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
-        }, { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 });
-    } else {
-        tryIpFallback();
-    }
 }
 
 export function toggleKamera() {
@@ -536,13 +643,24 @@ export function jepretFoto() {
     const canvas = document.getElementById("abs-canvas");
     if (!absVideo || !canvas) return;
 
-    let targetW = absVideo.videoWidth || 1280;
-    let targetH = absVideo.videoHeight || 720;
+    if (!absVideo.videoWidth || !absVideo.videoHeight) {
+        showCustomDialog({
+            title: "Kamera Belum Siap",
+            message: "Mohon tunggu beberapa detik sampai gambar kamera tampil jelas lalu tekan Jepret Foto kembali.",
+            confirmText: "Mengerti"
+        });
+        return;
+    }
 
-    if (targetW < 1920 && targetH < 1920) {
-        const scaleUp = 1920 / Math.max(targetW, targetH);
-        targetW = Math.round(targetW * scaleUp);
-        targetH = Math.round(targetH * scaleUp);
+    let targetW = absVideo.videoWidth;
+    let targetH = absVideo.videoHeight;
+
+    // Batasi sisi terpanjang max 1280px (jangan di-upscale ke 1920px agar ukuran file aman & cepat diunggah)
+    const maxDim = 1280;
+    if (targetW > maxDim || targetH > maxDim) {
+        const scaleDown = maxDim / Math.max(targetW, targetH);
+        targetW = Math.round(targetW * scaleDown);
+        targetH = Math.round(targetH * scaleDown);
     }
 
     canvas.width = targetW;
@@ -684,7 +802,12 @@ export function jepretFoto() {
 
     ctx.restore();
 
-    absFotoBase64 = canvas.toDataURL("image/jpeg", 0.75);
+    // Kompresi adaptif agar ukuran base64 selalu <= ~420KB (aman untuk Drive upload & batas 1MB Firestore)
+    const qualitySteps = [0.74, 0.62, 0.5, 0.4];
+    absFotoBase64 = canvas.toDataURL("image/jpeg", qualitySteps[0]);
+    for (let qIdx = 1; qIdx < qualitySteps.length && absFotoBase64.length > 420000; qIdx++) {
+        absFotoBase64 = canvas.toDataURL("image/jpeg", qualitySteps[qIdx]);
+    }
     if (absPhoto) {
         absPhoto.src = absFotoBase64;
         absPhoto.style.display = "block";
@@ -756,55 +879,130 @@ export async function submitAbsensi() {
 
     const btn = document.getElementById("btn-submit-absensi");
     if (!absFotoBase64) return showCustomDialog({ title: "Peringatan", message: "Mohon ambil foto bukti kehadiran!", confirmText: "Mengerti" });
+
+    if (btn) { btn.disabled = true; btn.textContent = "Memeriksa lokasi GPS..."; }
     if (!absLat || !absLon || absLat === "-" || absLon === "-") {
-        return showCustomDialog({ title: "GPS Wajib Aktif", message: "Lokasi (GPS) wajib diaktifkan sebelum mengirim absensi agar posisi penugasan Anda dapat diketahui. Mohon izinkan akses lokasi pada browser/HP Anda lalu ambil ulang foto absensi.", confirmText: "Mengerti" });
+        await detectAbsensiLocation(false);
+    }
+    if (!absLat || !absLon || absLat === "-" || absLon === "-") {
+        if (btn) { btn.disabled = false; btn.textContent = "Kirim Absensi"; }
+        return showCustomDialog({ title: "GPS Wajib Aktif", message: "Lokasi (GPS) wajib diaktifkan sebelum mengirim absensi agar posisi penugasan Anda dapat diketahui. Mohon izinkan akses lokasi pada browser/HP Anda lalu coba lagi.", confirmText: "Mengerti" });
     }
 
+    const absNamaVal = (document.getElementById("abs-nama")?.value || "").trim();
     const absData = {
-        nama: document.getElementById("abs-nama").value,
-        nim: document.getElementById("abs-nim").value,
-        jabatan: document.getElementById("abs-jabatan").value,
-        divisi: document.getElementById("abs-jabatan").value,
-        semester: document.getElementById("abs-semester").value,
-        fakultas: document.getElementById("abs-fakultas").value,
-        jurusan: document.getElementById("abs-jurusan").value,
-        wa: "+62" + document.getElementById("abs-wa").value,
+        nama: absNamaVal,
+        nim: (document.getElementById("abs-nim")?.value || "").trim(),
+        jabatan: (document.getElementById("abs-jabatan")?.value || "").trim(),
+        divisi: (document.getElementById("abs-jabatan")?.value || "").trim(),
+        semester: (document.getElementById("abs-semester")?.value || "").trim(),
+        fakultas: (document.getElementById("abs-fakultas")?.value || "").trim(),
+        jurusan: (document.getElementById("abs-jurusan")?.value || "").trim(),
+        wa: "+62" + (document.getElementById("abs-wa")?.value || "").trim().replace(/^\+?62|^0/, ""),
         foto: absFotoBase64,
         lat: absLat,
         lon: absLon,
         lokasi: absLokasi,
-        notulensi: document.getElementById("abs-notulensi").value
+        notulensi: (document.getElementById("abs-notulensi")?.value || "").trim()
     };
 
-    if (btn) { btn.disabled = true; btn.textContent = "Menyimpan Absensi..."; }
     try {
-        // 1. Simpan langsung ke database Firestore (0ms delay)
-        const savedEntry = await saveAbsensiEntry(absData);
-        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+        const cacheKey = `volabs_absensi_profile_${(state.currentUser?.username || absNamaVal || 'guest').toLowerCase()}`;
+        localStorage.setItem(cacheKey, JSON.stringify({
+            nim: absData.nim,
+            jabatan: absData.jabatan,
+            semester: absData.semester,
+            fakultas: absData.fakultas,
+            jurusan: absData.jurusan,
+            wa: absData.wa
+        }));
+    } catch (_) {}
 
-        // 2. Kirim foto ke GAS untuk arsip Google Drive (Background)
+    const entryId = `ABS-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    let driveFileId = "";
+    let driveUrl = "";
+    let driveUploaded = false;
+
+    try {
+        // 1. Unggah foto bukti ke Google Drive terlebih dahulu (sesuai code.gs action: upload_photo)
         if (api && api.isConfigured()) {
-            fetch(api.apiUrl, {
-                method: "POST",
-                mode: "no-cors",
-                headers: { "Content-Type": "text/plain;charset=utf-8" },
-                body: JSON.stringify({
-                    action: "submit_absensi",
-                    id: savedEntry ? savedEntry.id : "",
-                    data: { ...absData, id: savedEntry ? savedEntry.id : "" }
-                })
-            }).catch(e => console.log("Google Drive photo upload background notice:", e));
+            if (btn) btn.textContent = "Mengunggah foto ke Drive...";
+            let driveTimedOut = false;
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => {
+                    driveTimedOut = true;
+                    controller.abort();
+                }, 18000);
+                const driveRes = await fetch(api.apiUrl, {
+                    method: "POST",
+                    redirect: "follow",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify({
+                        action: "upload_photo",
+                        image: absFotoBase64,
+                        namaVolunteer: absData.nama,
+                        entryId: entryId
+                    }),
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                if (driveRes.ok) {
+                    const driveJson = await driveRes.json();
+                    if (driveJson && driveJson.status === "success" && driveJson.data && driveJson.data.driveUrl) {
+                        driveFileId = driveJson.data.driveFileId || "";
+                        driveUrl = driveJson.data.driveUrl;
+                        absData.foto = driveUrl;
+                        absData.driveFileId = driveFileId;
+                        absData.driveUrl = driveUrl;
+                        driveUploaded = true;
+                    }
+                }
+            } catch (driveErr) {
+                console.warn("Google Drive upload CORS/timeout notice:", driveErr);
+                // Jika gagal karena CORS opaque response (bukan timeout), kirim fallback no-cors agar Drive tetap menerima arsip foto
+                if (!driveTimedOut) {
+                    fetch(api.apiUrl, {
+                        method: "POST",
+                        mode: "no-cors",
+                        headers: { "Content-Type": "text/plain;charset=utf-8" },
+                        body: JSON.stringify({
+                            action: "upload_photo",
+                            image: absFotoBase64,
+                            namaVolunteer: absData.nama,
+                            entryId: entryId
+                        })
+                    }).catch(() => {});
+                }
+            }
         }
 
-        showCustomDialog({ title: "Berhasil", message: "Data absensi berhasil dicatat!", confirmText: "Tutup" });
+        // 2. Simpan catatan absensi ke Firestore (berhasil baik saat Drive return URL maupun fallback base64 terkompresi)
+        if (btn) btn.textContent = "Menyimpan data absensi...";
+        await saveAbsensiEntry({ ...absData, id: entryId });
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+
+        showCustomDialog({
+            title: "Berhasil",
+            message: driveUploaded
+                ? "Data absensi dan foto bukti berhasil disimpan ke Google Drive!"
+                : "Data absensi berhasil dicatat!",
+            confirmText: "Tutup"
+        });
         document.getElementById("form-absensi").reset();
         resetFoto();
+        renderAbsensi();
         const monitorDateEl = document.getElementById("abs-monitor-date");
         if (monitorDateEl) monitorDateEl.value = getLocalDateKey(new Date());
         switchAbsensiTab('monitor');
         await loadMonitoring();
     } catch (err) {
-        showCustomDialog({ title: "Gagal", message: "Gagal menyimpan absensi. Periksa koneksi internet Anda.", confirmText: "Tutup" });
+        console.error("submitAbsensi error:", err);
+        showCustomDialog({
+            title: "Gagal",
+            message: "Gagal menyimpan absensi ke database. Pastikan ukuran foto dan koneksi internet stabil lalu coba lagi.",
+            confirmText: "Tutup"
+        });
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = "Kirim Absensi"; }
     }
@@ -849,9 +1047,16 @@ export function renderTodayAbsensiList(list) {
             const timeStr = item.waktu || (item.createdAt ? new Date(item.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB' : '-');
             const displayDate = getAbsensiDateKey(item) || item.tanggal || '';
             const dateStr = displayDate ? ` (${displayDate})` : '';
+            const fileId = extractDriveFileId(item);
+            const fallbackThumb = fileId ? `https://drive.google.com/thumbnail?id=${fileId}&sz=w1000` : '';
+            const avatarFallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(item.nama || 'Volunteer')}&background=10b981&color=fff`;
+            const primarySrc = item.foto || fallbackThumb || avatarFallback;
+            const onErrCode = fallbackThumb
+                ? `if(!this.dataset.fb){this.dataset.fb='1';this.src='${fallbackThumb}';}else{this.src='${avatarFallback}';}`
+                : `this.src='${avatarFallback}'`;
             return `
             <div class="att-card" style="display:flex; gap:12px; align-items:flex-start; padding:12px; background:var(--bg-secondary); border-radius:10px; margin-bottom:10px; border:1px solid var(--border-color);">
-                <img src="${item.foto}" class="att-img" style="width:58px; height:58px; border-radius:8px; object-fit:cover; flex-shrink:0; cursor:pointer;" onclick="if(window.showCustomDialog) window.showCustomDialog({title:'Foto Bukti Presensi', message:'<div style=\\'text-align:center\\'><img src=\\'${item.foto}\\' style=\\'max-width:100%; max-height:60vh; border-radius:8px; object-fit:contain;\\'></div>', confirmText:'Tutup'})" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(item.nama || 'Volunteer')}&background=10b981&color=fff'">
+                <img src="${primarySrc}" class="att-img" style="width:58px; height:58px; border-radius:8px; object-fit:cover; flex-shrink:0; cursor:pointer;" onclick="if(window.showCustomDialog) window.showCustomDialog({title:'Foto Bukti Presensi', message:'<div style=\\'text-align:center\\'><img src=\\'${primarySrc}\\' onerror=\\'${onErrCode}\\' style=\\'max-width:100%; max-height:60vh; border-radius:8px; object-fit:contain;\\'></div>', confirmText:'Tutup'})" onerror="${onErrCode}">
                 <div style="flex: 1; min-width: 0;">
                     <div style="font-weight:700; font-size:14.5px; margin-bottom:2px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
                         <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-main);">${item.nama}</span>
@@ -914,33 +1119,37 @@ export async function loadMonitoring() {
     const list = await getAbsensiList(true);
     renderTodayAbsensiList(list);
 
-    // Sinkronisasi 2 arah background: jika foto dihapus di Drive, hapus di Web
+    // Sinkronisasi 2 arah background: jika foto Drive dihapus oleh Admin di Google Drive, hapus catatan di Web
     if (api && api.isConfigured()) {
         try {
             const res = await fetch(`${api.apiUrl}?action=get_active_photos&t=${Date.now()}`);
             const json = await res.json();
-            if (json && json.status === 'success' && Array.isArray(json.data) && json.data.length > 0) {
+            if (json && json.status === 'success' && Array.isArray(json.data)) {
                 const activeDrivePhotos = json.data;
-                const activeIds = new Set();
+                const activeFileIds = new Set();
+                const activeEntryIds = new Set();
                 activeDrivePhotos.forEach(p => {
-                    if (p.entryId) activeIds.add(String(p.entryId).trim());
-                    if (p.fileName) {
-                        const m = p.fileName.match(/_(ABS[_\-][0-9]+[_\-][0-9]+)\.jpg/i);
-                        if (m && m[1]) activeIds.add(m[1].replace(/_/g, '-'));
+                    if (p.fileId) activeFileIds.add(String(p.fileId).trim());
+                    if (p.entryId) activeEntryIds.add(String(p.entryId).trim());
+                    const fname = p.name || p.fileName || "";
+                    if (fname) {
+                        const m = fname.match(/_(ABS[_\-][0-9]+[_\-][0-9]+)\./i);
+                        if (m && m[1]) activeEntryIds.add(m[1].replace(/_/g, '-'));
                     }
                 });
 
                 const nowMs = Date.now();
                 let hasChanges = false;
                 for (const item of (state.absensiList || [])) {
+                    const itemDriveId = extractDriveFileId(item);
+                    // Hanya hapus otomatis jika data memang terhubung ke file Google Drive & file tsb sudah dihapus dari Drive
+                    if (!itemDriveId) continue;
                     const itemTime = typeof item.timestamp === 'number' ? item.timestamp : (item.createdAt ? new Date(item.createdAt).getTime() : 0);
                     const isOlderThan3Min = (nowMs - itemTime) > 3 * 60 * 1000;
-                    if (isOlderThan3Min && item.id && !activeIds.has(String(item.id).trim())) {
-                        const volActive = activeDrivePhotos.filter(p => p.volunteerName && item.nama && p.volunteerName.trim().toLowerCase() === item.nama.trim().toLowerCase());
-                        if (volActive.length === 0) {
-                            await deleteAbsensiEntry(item.id);
-                            hasChanges = true;
-                        }
+                    const isStillInDrive = activeFileIds.has(itemDriveId) || (item.id && activeEntryIds.has(String(item.id).trim()));
+                    if (isOlderThan3Min && !isStillInDrive) {
+                        await deleteAbsensiEntry(item.id);
+                        hasChanges = true;
                     }
                 }
                 if (hasChanges && typeof renderTodayAbsensiList === 'function') {
@@ -956,7 +1165,7 @@ export async function loadMonitoring() {
 export function renderAbsensi() {
     initVolunteerData();
     const monitorDateEl = document.getElementById("abs-monitor-date");
-    if (monitorDateEl) {
+    if (monitorDateEl && !monitorDateEl.value) {
         monitorDateEl.value = getLocalDateKey(new Date());
     }
     const isUserAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
