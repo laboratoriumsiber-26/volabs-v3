@@ -921,12 +921,11 @@ export async function submitAbsensi() {
     const entryId = `ABS-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     let driveFileId = "";
     let driveUrl = "";
-    let driveUploaded = false;
 
     try {
         // 1. Unggah foto bukti ke Google Drive terlebih dahulu (sesuai code.gs action: upload_photo)
         if (api && api.isConfigured()) {
-            if (btn) btn.textContent = "Mengunggah foto ke Drive...";
+            if (btn) btn.textContent = "Mengunggah bukti kehadiran...";
             let driveTimedOut = false;
             try {
                 const controller = new AbortController();
@@ -955,7 +954,6 @@ export async function submitAbsensi() {
                         absData.foto = driveUrl;
                         absData.driveFileId = driveFileId;
                         absData.driveUrl = driveUrl;
-                        driveUploaded = true;
                     }
                 }
             } catch (driveErr) {
@@ -978,15 +976,13 @@ export async function submitAbsensi() {
         }
 
         // 2. Simpan catatan absensi ke Firestore (berhasil baik saat Drive return URL maupun fallback base64 terkompresi)
-        if (btn) btn.textContent = "Menyimpan data absensi...";
+        if (btn) btn.textContent = "Menyimpan data kehadiran...";
         await saveAbsensiEntry({ ...absData, id: entryId });
         if (typeof window.renderDashboard === 'function') window.renderDashboard();
 
         showCustomDialog({
-            title: "Berhasil",
-            message: driveUploaded
-                ? "Data absensi dan foto bukti berhasil disimpan ke Google Drive!"
-                : "Data absensi berhasil dicatat!",
+            title: "Absensi Terkirim",
+            message: "Kehadiran Anda hari ini berhasil dicatat dan tersimpan.",
             confirmText: "Tutup"
         });
         document.getElementById("form-absensi").reset();
@@ -999,8 +995,8 @@ export async function submitAbsensi() {
     } catch (err) {
         console.error("submitAbsensi error:", err);
         showCustomDialog({
-            title: "Gagal",
-            message: "Gagal menyimpan absensi ke database. Pastikan ukuran foto dan koneksi internet stabil lalu coba lagi.",
+            title: "Gagal Mengirim",
+            message: "Gagal mencatat absensi. Mohon periksa koneksi internet Anda lalu coba lagi.",
             confirmText: "Tutup"
         });
     } finally {
