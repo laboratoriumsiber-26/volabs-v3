@@ -25,6 +25,7 @@ export const ROUTE_MAP = {
     '/studio-editor/tugas': 'studio-editor-detail',
     '/aset-video': 'aset-video',
     '/material-video': 'aset-video',
+    '/notifikasi': 'notifikasi',
     '/login': 'login'
 };
 
@@ -45,7 +46,8 @@ export const VIEW_TO_PATH = {
     'studio-upload-form': '/studio-upload/tambah',
     'studio-editor': '/studio-editor',
     'studio-editor-detail': '/studio-editor/tugas',
-    'aset-video': '/aset-video'
+    'aset-video': '/aset-video',
+    'notifikasi': '/notifikasi'
 };
 
 export function getViewElements() {
@@ -66,7 +68,8 @@ export function getViewElements() {
         'studio-editor-detail': document.getElementById('view-studio-editor-detail'),
         'studio-upload': document.getElementById('view-studio-upload'),
         'studio-upload-form': document.getElementById('view-studio-upload-form'),
-        'aset-video': document.getElementById('view-aset-video')
+        'aset-video': document.getElementById('view-aset-video'),
+        'notifikasi': document.getElementById('view-notifikasi')
     };
 }
 
@@ -180,6 +183,10 @@ export function switchView(viewName, updateUrl = true) {
 
     if (viewName === 'aset-video' && typeof window.renderAsetVideo === 'function') {
         window.renderAsetVideo();
+    }
+
+    if (viewName === 'notifikasi' && typeof window.openNotificationCenterPage === 'function') {
+        window.openNotificationCenterPage();
     }
 
     // Matikan kamera jika pindah dari tab absensi

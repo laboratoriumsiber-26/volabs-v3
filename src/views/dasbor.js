@@ -9,6 +9,29 @@ import { renderTaskResultLinksHtml } from './studioUpload.js';
 
 let currentRecentFilter = 'all';
 let dashboardShowAllRows = false;
+function getDeviceDefaultDasborMode() {
+    return window.innerWidth <= 850 ? 'cards' : 'table';
+}
+let dashboardRecentViewMode = getDeviceDefaultDasborMode();
+let dashboardUserToggledView = false;
+
+export function setDashboardRecentViewMode(mode, isManual = true) {
+    if (isManual) dashboardUserToggledView = true;
+    dashboardRecentViewMode = mode === 'cards' ? 'cards' : 'table';
+    renderRecentTable();
+}
+
+window.addEventListener('resize', () => {
+    if (!dashboardUserToggledView) {
+        const target = getDeviceDefaultDasborMode();
+        if (target !== dashboardRecentViewMode) {
+            dashboardRecentViewMode = target;
+            if (document.getElementById('dashboard-recent-table-body')) {
+                renderRecentTable();
+            }
+        }
+    }
+});
 
 export function getEmptyStateHtml(colSpan = 1) {
     return `
@@ -59,7 +82,7 @@ export const dasborTemplate = `
                         </div>
                         <span class="mobile-service-label">Material</span>
                     </div>
-                    <div class="mobile-service-item" id="mobile-service-notifikasi" onclick="openNotificationCenterModal()" style="display: flex;">
+                    <div class="mobile-service-item" id="mobile-service-notifikasi" onclick="navigateTo('/notifikasi')" style="display: flex;">
                         <div class="mobile-service-icon" style="background: rgba(188,48,95,0.12); color: #BC305F; border-color: rgba(188,48,95,0.25); position: relative;">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -231,13 +254,17 @@ export const dasborTemplate = `
                         <div id="dashboard-jobs-counter" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Memuat data pekerjaan...</div>
                     </div>
                     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
-                        <div class="view-toggle-btns" style="flex-wrap: wrap;">
+                        <div class="view-toggle-btns" id="dasbor-cat-tabs" style="flex-wrap: wrap;">
                             <button class="toggle-btn active" id="tab-recent-all" onclick="window.setDashboardRecentFilter('all')">Semua</button>
                             <button class="toggle-btn" id="tab-recent-konten" onclick="window.setDashboardRecentFilter('konten')">Konten</button>
                             <button class="toggle-btn" id="tab-recent-video" onclick="window.setDashboardRecentFilter('video')">Video</button>
                             <button class="toggle-btn" id="tab-recent-aset" onclick="window.setDashboardRecentFilter('aset')">Material</button>
                             <button class="toggle-btn" id="tab-recent-jurnal" onclick="window.setDashboardRecentFilter('jurnal')">Jurnal</button>
                             <button class="toggle-btn" id="tab-recent-absensi" onclick="window.setDashboardRecentFilter('absensi')">Presensi</button>
+                        </div>
+                        <div class="view-toggle-btns" id="dasbor-view-mode-toggle">
+                            <button type="button" class="toggle-btn" id="btn-dasbor-view-cards" onclick="window.setDashboardRecentViewMode('cards')">Kartu</button>
+                            <button type="button" class="toggle-btn" id="btn-dasbor-view-table" onclick="window.setDashboardRecentViewMode('table')">Tabel</button>
                         </div>
                         <button type="button" id="btn-dashboard-reset-filter" onclick="window.resetDashboardFilters()" class="btn-secondary" style="display: none; padding: 4px 10px; font-size: 11px;">Reset Filter</button>
                     </div>
@@ -261,7 +288,7 @@ export const dasborTemplate = `
                     </select>
                 </div>
 
-                <div class="table-wrapper" style="margin: 0;">
+                <div id="dashboard-recent-table-wrap" class="table-wrapper" style="margin: 0;">
                     <table class="content-table">
                         <thead>
                             <tr>
@@ -278,6 +305,8 @@ export const dasborTemplate = `
                         </tbody>
                     </table>
                 </div>
+
+                <div id="dashboard-recent-cards" class="cards-grid" style="display: none;"></div>
 
                 <div id="dashboard-show-more-wrap" style="display: none; justify-content: center; margin-top: 0.75rem;">
                     <button type="button" id="btn-dashboard-toggle-all" class="btn-secondary" onclick="window.toggleDashboardShowAll()">Tampilkan Semua</button>
@@ -602,7 +631,16 @@ function populateDashboardPicDropdown(allItems) {
 
 export function renderRecentTable() {
     const tbody = document.getElementById('dashboard-recent-table-body');
+    const tableWrap = document.getElementById('dashboard-recent-table-wrap');
+    const cardsEl = document.getElementById('dashboard-recent-cards');
     if (!tbody) return;
+
+    const btnCards = document.getElementById('btn-dasbor-view-cards');
+    const btnTable = document.getElementById('btn-dasbor-view-table');
+    if (btnCards) btnCards.classList.toggle('active', dashboardRecentViewMode === 'cards');
+    if (btnTable) btnTable.classList.toggle('active', dashboardRecentViewMode === 'table');
+    if (tableWrap) tableWrap.style.display = dashboardRecentViewMode === 'table' ? 'block' : 'none';
+    if (cardsEl) cardsEl.style.display = dashboardRecentViewMode === 'cards' ? 'grid' : 'none';
 
     const allItems = collectAllDashboardWorkItems();
     populateDashboardPicDropdown(allItems);
@@ -688,10 +726,13 @@ export function renderRecentTable() {
 
     if (displayItems.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2.5rem; color: var(--text-muted);">Belum ada data pekerjaan yang sesuai dengan filter pencarian.</td></tr>`;
+        if (cardsEl) {
+            cardsEl.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.85rem;">Belum ada data pekerjaan yang sesuai dengan filter pencarian.</div>`;
+        }
         return;
     }
 
-    tbody.innerHTML = displayItems.map(row => {
+    const rowDecorated = displayItems.map(row => {
         let statusColor = '#64748b';
         if (row.progressGroup === 'DONE') statusColor = '#10b981';
         else if (row.progressGroup === 'IN_PROGRESS') statusColor = '#3b82f6';
@@ -711,7 +752,10 @@ export function renderRecentTable() {
             ? `<div style="font-size: 0.68rem; color: #ef4444; font-weight: 700; margin-top: 2px;">Lewat Deadline</div>`
             : '';
 
-        return `
+        return { row, statusColor, linkHtml, deadlineNote };
+    });
+
+    tbody.innerHTML = rowDecorated.map(({ row, statusColor, linkHtml, deadlineNote }) => `
             <tr>
                 <td style="font-weight: 600; white-space: nowrap; font-size: 0.82rem;">${row.cleanDate}</td>
                 <td><span class="badge" style="font-size: 0.72rem;">${row.type}</span></td>
@@ -728,8 +772,35 @@ export function renderRecentTable() {
                 </td>
                 <td style="text-align: center;">${linkHtml}</td>
             </tr>
-        `;
-    }).join('');
+        `).join('');
+
+    if (cardsEl) {
+        cardsEl.innerHTML = rowDecorated.map(({ row, statusColor, linkHtml, deadlineNote }) => `
+            <div class="content-card" style="border-left: 4px solid ${statusColor}; padding: 0.9rem;">
+                <div class="card-header" style="margin-bottom: 0.4rem; gap: 0.4rem; flex-wrap: wrap;">
+                    <span class="badge" style="font-size: 0.7rem;">${row.type}</span>
+                    <span style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted);">${row.cleanDate}</span>
+                </div>
+                <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-main); line-height: 1.35; margin-bottom: 0.25rem; word-break: break-word;">${row.title}</div>
+                ${row.subtitle ? `<div style="font-size: 0.76rem; color: var(--text-muted); margin-bottom: 0.55rem; line-height: 1.35;">${row.subtitle}</div>` : ''}
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.45rem; padding-top: 0.55rem; border-top: 1px dashed var(--border-color);">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-size: 0.7rem; color: var(--text-muted);">PIC / Editor</div>
+                        <div style="font-size: 0.8rem; font-weight: 600; color: var(--text-main); word-break: break-word;">${row.pic}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <span class="status-badge" style="background: ${statusColor}18; color: ${statusColor}; border: 1px solid ${statusColor}35; font-size: 0.7rem; padding: 2px 8px;">
+                            ${row.status}
+                        </span>
+                        ${deadlineNote}
+                    </div>
+                </div>
+                <div style="margin-top: 0.6rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    ${linkHtml}
+                </div>
+            </div>
+        `).join('');
+    }
 }
 
 export function renderDashboard() {
@@ -959,5 +1030,6 @@ export function initDasbor() {
     window.toggleDashboardShowAll = toggleDashboardShowAll;
     window.openDashboardWorkItem = openDashboardWorkItem;
     window.renderRecentTable = renderRecentTable;
+    window.setDashboardRecentViewMode = setDashboardRecentViewMode;
     renderDashboard();
 }

@@ -868,31 +868,88 @@ export async function handleSubmitBroadcast() {
 }
 
 // -------------------------------------------------------------
-// FITUR PUSAT NOTIFIKASI (INSTAGRAM STYLE NOTIFICATION CENTER)
+// HALAMAN DIREKTORI PUSAT NOTIFIKASI (/notifikasi)
 // -------------------------------------------------------------
+export const notifikasiTemplate = `
+        <section id="view-notifikasi" class="view-section">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1rem;">
+                <div>
+                    <h3 style="margin: 0; font-size: 1.25rem; color: var(--text-main); font-weight: 700;">Pusat Notifikasi</h3>
+                    <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;" id="notif-center-subtitle">Aktivitas Penugasan &amp; Pengumuman Sistem</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;">
+                    <button type="button" id="btn-notif-page-broadcast" class="btn-primary" onclick="openBroadcastModal()" style="display: none;">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 15px; height: 15px;">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path>
+                        </svg>
+                        <span>Kirim Siaran</span>
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="markAllNotificationsRead()" style="color: var(--primary); border-color: rgba(188, 48, 95, 0.35);">
+                        <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span>Tandai Semua Dibaca</span>
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="clearAllUserLocalNotifs()" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);">
+                        <svg style="width: 14px; height: 14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                        <span>Bersihkan Semua</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="box-card" style="padding: 0; overflow: hidden;">
+                <!-- Tab Filter: Semua, Tugas Saya, Umum -->
+                <div style="display: flex; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); padding: 4px 12px; gap: 6px;">
+                    <button type="button" class="notif-tab active" id="notif-tab-all" onclick="switchNotifTab('all')" style="flex: 1; padding: 10px 12px; border: none; background: transparent; font-size: 13px; font-weight: 700; color: var(--primary); border-bottom: 2px solid var(--primary); cursor: pointer;">
+                        Semua
+                    </button>
+                    <button type="button" class="notif-tab" id="notif-tab-personal" onclick="switchNotifTab('personal')" style="flex: 1; padding: 10px 12px; border: none; background: transparent; font-size: 13px; font-weight: 600; color: var(--text-muted); border-bottom: 2px solid transparent; cursor: pointer;">
+                        Tugas Saya
+                    </button>
+                    <button type="button" class="notif-tab" id="notif-tab-broadcast" onclick="switchNotifTab('broadcast')" style="flex: 1; padding: 10px 12px; border: none; background: transparent; font-size: 13px; font-weight: 600; color: var(--text-muted); border-bottom: 2px solid transparent; cursor: pointer;">
+                        Umum
+                    </button>
+                </div>
+
+                <div style="padding: 0.9rem;">
+                    <div id="notif-center-list" style="display: flex; flex-direction: column; gap: 10px;">
+                    </div>
+                </div>
+            </div>
+        </section>
+`;
+
 let currentNotifCenterTab = 'all';
 
-export function openNotificationCenterModal() {
-    const modal = document.getElementById('modal-notif-center');
-    if (!modal) return;
-    modal.style.display = 'flex';
-    modal.classList.add('active');
-
-    // Tandai notifikasi baru sebagai sudah dilihat, namun pertahankan yang ditandai "Belum Dibaca" secara manual
+export function openNotificationCenterPage() {
     const activeItems = buildActiveNotificationItems();
     const maxTs = activeItems.reduce((m, item) => Math.max(m, item.timestamp || 0), 0);
     syncedNotifPrefs.lastReadAt = Math.max(Date.now(), maxTs);
     updateNotificationBadges();
     persistUserNotifPrefs();
 
+    const bcBtn = document.getElementById('btn-notif-page-broadcast');
+    const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+    if (bcBtn) bcBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+
     renderNotificationCenter();
 }
 
+export function openNotificationCenterModal() {
+    if (typeof window.navigateTo === 'function') {
+        window.navigateTo('/notifikasi');
+    } else if (typeof window.switchView === 'function') {
+        window.switchView('notifikasi');
+    } else {
+        openNotificationCenterPage();
+    }
+}
+
 export function closeNotificationCenterModal() {
-    const modal = document.getElementById('modal-notif-center');
-    if (modal) {
-        modal.classList.remove('active');
-        modal.style.display = 'none';
+    if (state.currentView === 'notifikasi' && typeof window.navigateTo === 'function') {
+        window.navigateTo('/dashboard');
     }
 }
 
@@ -1022,8 +1079,8 @@ export function updateNotificationBadges(explicitUnreadCount = null) {
 }
 
 export function refreshNotificationCenterIfOpen() {
-    const modal = document.getElementById('modal-notif-center');
-    const isOpen = modal && (modal.classList.contains('active') || modal.style.display === 'flex');
+    const viewEl = document.getElementById('view-notifikasi');
+    const isOpen = (viewEl && viewEl.classList.contains('active')) || state.currentView === 'notifikasi';
     if (isOpen) {
         const activeItems = buildActiveNotificationItems();
         const maxTs = activeItems.reduce((m, item) => Math.max(m, item.timestamp || 0), 0);
@@ -1044,6 +1101,8 @@ export async function renderNotificationCenter() {
 
     const currentUser = state.currentUser;
     const isAdmin = currentUser && (currentUser.role === 'Super Admin' || currentUser.role === 'Admin' || currentUser.role === 'DPL');
+    const bcBtn = document.getElementById('btn-notif-page-broadcast');
+    if (bcBtn) bcBtn.style.display = isAdmin ? 'inline-flex' : 'none';
 
     let bcList = liveBroadcastsList;
     if (db && !hasLoadedBroadcastsSnapshot) {
@@ -1060,9 +1119,9 @@ export async function renderNotificationCenter() {
     }
 
     let notifItems = buildActiveNotificationItems(bcList);
-    const modalEl = document.getElementById('modal-notif-center');
-    const isModalOpen = modalEl && (modalEl.classList.contains('active') || modalEl.style.display === 'flex');
-    if (!isModalOpen) {
+    const viewEl = document.getElementById('view-notifikasi');
+    const isViewOpen = (viewEl && viewEl.classList.contains('active')) || state.currentView === 'notifikasi';
+    if (!isViewOpen) {
         updateNotificationBadges();
     }
 
@@ -1390,6 +1449,7 @@ export function initNotifications() {
     window.closeBroadcastModal = closeBroadcastModal;
     window.handleSubmitBroadcast = handleSubmitBroadcast;
     window.dispatchPushViaGas = dispatchPushViaGas;
+    window.openNotificationCenterPage = openNotificationCenterPage;
     window.openNotificationCenterModal = openNotificationCenterModal;
     window.closeNotificationCenterModal = closeNotificationCenterModal;
     window.switchNotifTab = switchNotifTab;

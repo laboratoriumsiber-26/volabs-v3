@@ -22,7 +22,7 @@ import { profilTemplate, initProfil, renderProfilUser } from './views/profil.js'
 import { studioUploadTemplate, initStudioUpload, renderStudioUpload } from './views/studioUpload.js';
 import { studioEditorTemplate, initStudioEditor, renderStudioEditor } from './views/studioEditor.js';
 import { asetVideoTemplate, initAsetVideo, renderAsetVideo } from './views/asetVideo.js';
-import { initNotifications } from './services/notifications.js';
+import { initNotifications, notifikasiTemplate } from './services/notifications.js';
 
 // Expose Core Objects on Window for Legacy Hooks & Inline HTML Handlers
 window.state = state;
@@ -279,7 +279,8 @@ document.addEventListener('DOMContentLoaded', () => {
             profilTemplate,
             studioUploadTemplate,
             studioEditorTemplate,
-            asetVideoTemplate
+            asetVideoTemplate,
+            notifikasiTemplate
         ].join('\n');
     }
 

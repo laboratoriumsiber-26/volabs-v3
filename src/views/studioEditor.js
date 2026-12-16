@@ -267,7 +267,7 @@ export const studioEditorTemplate = `
                         <input type="url" id="modal-editor-admin-raw" class="form-input" style="font-size: 12px;">
                     </div>
 
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 0.85rem;">
+                    <div class="editor-admin-status-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 0.85rem;">
                         <div class="form-group">
                             <label class="form-label" style="font-size: 11px; font-weight: 700;">Status Task</label>
                             <select id="modal-editor-admin-status" class="form-select" style="font-size: 12px;" onchange="window.handleAdminEditorStatusChange && window.handleAdminEditorStatusChange()">

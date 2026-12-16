@@ -8,22 +8,52 @@ import { renderPersonsHtml } from './konten.js';
 import { renderTaskResultLinksHtml } from './studioUpload.js';
 import { navigateTo } from '../router/index.js';
 
+function getDeviceDefaultPelaporanMode() {
+    return window.innerWidth <= 850 ? 'cards' : 'table';
+}
+let pelaporanViewMode = getDeviceDefaultPelaporanMode();
+let pelaporanUserToggledView = false;
+
+export function setPelaporanViewMode(mode, isManual = true) {
+    if (isManual) pelaporanUserToggledView = true;
+    pelaporanViewMode = mode === 'cards' ? 'cards' : 'table';
+    renderPelaporan();
+}
+
+window.addEventListener('resize', () => {
+    if (!pelaporanUserToggledView) {
+        const target = getDeviceDefaultPelaporanMode();
+        if (target !== pelaporanViewMode) {
+            pelaporanViewMode = target;
+            if (document.getElementById('pelaporan-tbody')) {
+                renderPelaporan();
+            }
+        }
+    }
+});
+
 export const pelaporanTemplate = `
         <section id="view-pelaporan" class="view-section">
-            <div
-                style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="pelaporan-header-bar"
+                style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;">
                 <h3>Laporan Kinerja Volunteer PIPD</h3>
-                <button class="btn-primary" id="btn-print-pelaporan"
-                    onclick="document.getElementById('btn-print-report').click()"
-                    style="background:#10b981; border-color:#10b981;">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                        style="width:16px; height:16px; margin-right:4px;">
-                        <path stroke-linecap="round" stroke-linejoin="round"
-                            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
-                        </path>
-                    </svg>
-                    <span>Unduh PDF</span>
-                </button>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+                    <div class="view-toggle-btns" id="pelaporan-view-toggle">
+                        <button type="button" class="toggle-btn" id="btn-lapor-view-cards" onclick="window.setPelaporanViewMode('cards')">Kartu</button>
+                        <button type="button" class="toggle-btn" id="btn-lapor-view-table" onclick="window.setPelaporanViewMode('table')">Tabel</button>
+                    </div>
+                    <button class="btn-primary" id="btn-print-pelaporan"
+                        onclick="document.getElementById('btn-print-report').click()"
+                        style="background:#10b981; border-color:#10b981;">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                            style="width:16px; height:16px; margin-right:4px;">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                            </path>
+                        </svg>
+                        <span>Unduh PDF</span>
+                    </button>
+                </div>
             </div>
 
             <!-- Filters -->
@@ -70,7 +100,7 @@ export const pelaporanTemplate = `
             </div>
 
             <!-- Table UI -->
-            <div class="box-card" style="overflow-x: auto;">
+            <div id="pelaporan-table-wrap" class="box-card" style="overflow-x: auto;">
                 <table style="width: 100%; border-collapse: collapse; min-width: 600px;">
                     <thead>
                         <tr style="background: var(--bg-tertiary); border-bottom: 2px solid var(--border-color);">
@@ -88,6 +118,9 @@ export const pelaporanTemplate = `
                     </tbody>
                 </table>
             </div>
+
+            <!-- Mobile Cards UI -->
+            <div id="pelaporan-cards-view" class="cards-grid" style="display: none;"></div>
         </section>
 `;
 
@@ -218,16 +251,29 @@ export function renderPelaporan() {
     window.currentFilteredReport = filtered;
 
     const tbody = document.getElementById('pelaporan-tbody');
+    const tableWrap = document.getElementById('pelaporan-table-wrap');
+    const cardsView = document.getElementById('pelaporan-cards-view');
     if (!tbody) return;
+
+    const btnCards = document.getElementById('btn-lapor-view-cards');
+    const btnTable = document.getElementById('btn-lapor-view-table');
+    if (btnCards) btnCards.classList.toggle('active', pelaporanViewMode === 'cards');
+    if (btnTable) btnTable.classList.toggle('active', pelaporanViewMode === 'table');
+    if (tableWrap) tableWrap.style.display = pelaporanViewMode === 'table' ? 'block' : 'none';
+    if (cardsView) cardsView.style.display = pelaporanViewMode === 'cards' ? 'grid' : 'none';
 
     if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 25px; color: var(--text-muted);">Tidak ada data pekerjaan yang sesuai dengan filter.</td></tr>`;
+        if (cardsView) {
+            cardsView.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.85rem;">Tidak ada data pekerjaan yang sesuai dengan filter.</div>`;
+        }
         return;
     }
 
     const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
 
     let html = "";
+    let cardsHtml = "";
     filtered.forEach(c => {
         let btnEvidence = "-";
         let evidenceLinks = [];
@@ -310,8 +356,27 @@ export function renderPelaporan() {
             <td style="padding: 10px; text-align: center;">${actionBtns}</td>
           </tr>
         `;
+
+        cardsHtml += `
+          <div class="content-card" style="padding: 0.9rem;">
+            <div class="card-header" style="margin-bottom: 0.45rem; gap: 0.4rem; flex-wrap: wrap;">
+              <span class="badge ${c.sourceType === 'studio_task' ? 'badge-pillar' : ''}" style="font-size: 0.7rem;">${c.skp || "-"}</span>
+              <span style="font-size: 0.72rem; font-weight: 600; color: var(--text-muted);">${c.cleanTgl} · ${c.bulan || "-"}</span>
+            </div>
+            <div style="font-weight: 700; font-size: 0.9rem; color: var(--text-main); line-height: 1.35; margin-bottom: 0.25rem; word-break: break-word;">${c.judul || "-"}</div>
+            <div style="font-size: 0.76rem; color: var(--text-muted); margin-bottom: 0.55rem; line-height: 1.35;">${c.deskripsi || "-"}</div>
+            <div style="padding-top: 0.5rem; border-top: 1px dashed var(--border-color); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 0.55rem;">
+              ${picTagHtml}
+            </div>
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem;">
+              <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">${btnEvidence}</div>
+              <div>${actionBtns}</div>
+            </div>
+          </div>
+        `;
     });
     tbody.innerHTML = html;
+    if (cardsView) cardsView.innerHTML = cardsHtml;
 }
 
 export function autoFillPrintFields(picName) {
@@ -478,6 +543,7 @@ export function initPelaporan() {
     window.generateAndExportReport = generateAndExportReport;
     window.getAllVolunteerActivities = getAllVolunteerActivities;
     window.populateLaporPicFilter = populateLaporPicFilter;
+    window.setPelaporanViewMode = setPelaporanViewMode;
 
     populateLaporPicFilter();
 

@@ -616,13 +616,14 @@
 
             .bottom-nav .nav-item {
                 flex: 1 1 0 !important;
-                max-width: 20% !important;
+                max-width: 17% !important;
                 min-width: 0 !important;
+                position: relative !important;
                 flex-direction: column !important;
                 align-items: center !important;
                 justify-content: center !important;
                 gap: 3px !important;
-                padding: 0.35rem 0.15rem !important;
+                padding: 0.35rem 0.1rem !important;
                 border-radius: 8px !important;
                 background: transparent !important;
                 border: none !important;
@@ -630,6 +631,19 @@
                 color: var(--text-muted) !important;
                 -webkit-tap-highlight-color: transparent !important;
                 transition: color 0.15s ease, transform 0.15s ease !important;
+            }
+
+            .bottom-nav #nav-item-notifikasi #nav-notif-dot {
+                position: absolute !important;
+                top: 2px !important;
+                right: calc(50% - 16px) !important;
+                margin-left: 0 !important;
+                min-width: 15px !important;
+                height: 15px !important;
+                font-size: 9px !important;
+                padding: 0 3px !important;
+                line-height: 15px !important;
+                z-index: 2;
             }
 
             .bottom-nav .nav-item span {
@@ -661,7 +675,8 @@
             .bottom-nav #nav-item-studio-editor.mobile-editor-slot { order: 2; }
             .bottom-nav #nav-item-kanban { order: 3; }
             .bottom-nav #nav-item-absensi { order: 4; }
-            .bottom-nav #nav-item-profil-user { order: 5; }
+            .bottom-nav #nav-item-notifikasi { order: 5; }
+            .bottom-nav #nav-item-profil-user { order: 6; }
 
             .bottom-nav .desktop-only-text,
             .desktop-only-text {
@@ -3408,7 +3423,85 @@
     }
 
     .bottom-nav .nav-item span {
-        font-size: 0.68rem !important;
+        font-size: 0.65rem !important;
+    }
+
+    /* Mobile Directory & Cards Consistency (Zero Horizontal Scroll) */
+    .cards-grid {
+        grid-template-columns: 1fr !important;
+        gap: 0.7rem !important;
+    }
+
+    .view-toggle-btns {
+        max-width: 100%;
+    }
+
+    #dasbor-cat-tabs {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    #dasbor-cat-tabs .toggle-btn {
+        font-size: 0.72rem !important;
+        padding: 0.3rem 0.52rem !important;
+    }
+
+    #dashboard-progress-table-card {
+        padding: 0.9rem 0.8rem !important;
+    }
+
+    .pelaporan-header-bar > div {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    /* Notifikasi Page Mobile */
+    #view-notifikasi .subview-header-bar {
+        flex-direction: column;
+        align-items: flex-start !important;
+    }
+
+    .notif-action-bar {
+        width: 100%;
+        justify-content: flex-start !important;
+    }
+
+    .notif-action-bar button {
+        flex: 1 1 auto;
+        justify-content: center;
+        font-size: 0.76rem !important;
+        padding: 0.42rem 0.65rem !important;
+    }
+
+    #notif-tabs-bar {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    #notif-tabs-bar .toggle-btn {
+        flex: 1 1 0;
+        text-align: center;
+        font-size: 0.76rem !important;
+        padding: 0.38rem 0.4rem !important;
+    }
+
+    /* Studio Editor Progress Box & Detail Form Mobile */
+    #editor-progress-box {
+        padding: 0.85rem 0.8rem !important;
+    }
+
+    #editor-status-pills {
+        gap: 0.35rem !important;
+    }
+
+    #view-studio-editor-detail .subview-card-form {
+        padding: 0.9rem 0.8rem !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .editor-admin-status-grid {
+        grid-template-columns: 1fr !important;
     }
 }
 
