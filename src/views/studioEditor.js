@@ -5,7 +5,7 @@ import { db, saveStudioTask, deleteStudioTask } from '../services/firebase.js';
 import { showCustomDialog } from '../utils/dialog.js';
 import { formatTanggalIndo } from '../utils/helpers.js';
 import { navigateTo } from '../router/index.js';
-import { getStoredEditorTasks, saveStoredEditorTasks, getVideoEditorsList } from './studioUpload.js';
+import { getStoredEditorTasks, saveStoredEditorTasks, getVideoEditorsList, recordTaskResultHistory, getTaskResultLinks, renderTaskResultLinksHtml } from './studioUpload.js';
 import { getSkeletonCards, getSkeletonTableRows } from '../utils/skeleton.js';
 
 export const studioEditorTemplate = `
@@ -177,6 +177,10 @@ export const studioEditorTemplate = `
                 <div class="form-group" style="margin-bottom: 0.85rem;">
                     <label class="form-label" style="font-size: 12px; font-weight: 700;">Link Hasil Edit Video (Google Drive / YouTube Unlisted)</label>
                     <input type="url" id="modal-editor-input-hasil" class="form-input" placeholder="https://drive.google.com/file/d/...">
+                    <div id="modal-editor-history-box" style="display: none; margin-top: 8px; padding: 8px 10px; background: var(--bg-tertiary); border-radius: 8px; border: 1px solid var(--border-color);">
+                        <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 5px;">Direktori Link Hasil & Riwayat Revisi:</div>
+                        <div id="modal-editor-history-links" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                    </div>
                 </div>
 
                 <!-- Admin Only Fields: Kontrol Penuh Tugas, Jadwal & Pindah Editor -->
@@ -552,17 +556,18 @@ export function renderStudioEditor() {
                             ${info1}
                         </div>
                         ${revisiNoteBlock}
-                        <div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; margin-bottom: 12px;">
-                            <button type="button" onclick="window.quickFilterEditorByStatus('${isTaskOverdue(t) ? 'OVERDUE' : (t.status || 'Belum Dikerjakan')}')"
-                                style="background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 2px 8px; border-radius: 6px; font-weight: 700; border: 1px solid ${isTaskOverdue(t) ? '#ef4444' : 'transparent'}; cursor: pointer;" title="Klik untuk filter progres">
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; margin-bottom: 10px;">
+                            <span style="background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 2px 8px; border-radius: 6px; font-weight: 700; border: 1px solid ${isTaskOverdue(t) ? '#ef4444' : 'transparent'};">
                                 Deadline: ${formatTanggalIndo(t.deadline)}${isTaskOverdue(t) ? ' (Telat)' : ''}
-                            </button>
-                            <button type="button" ${isAdmin ? `onclick="window.quickFilterEditorByPerson('${(t.editor || t.assignedEditor || '').replace(/'/g, "\\'")}')"` : ''}
-                                style="background: rgba(99, 102, 241, 0.1); color: #6366f1; padding: 2px 8px; border-radius: 6px; font-weight: 700; border: none; cursor: ${isAdmin ? 'pointer' : 'default'};" title="${isAdmin ? 'Klik untuk filter tugas editor ini' : ''}">
+                            </span>
+                            <span style="background: rgba(99, 102, 241, 0.1); color: #6366f1; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
                                 Editor: ${t.editor || t.assignedEditor || '-'}
-                            </button>
+                            </span>
                         </div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: auto;">
+                        <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px;">
+                            ${renderTaskResultLinksHtml(t, { compact: false })}
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: auto; gap: 6px; flex-wrap: wrap;">
                             <div style="display: flex; gap: 6px;">
                                 <a href="${t.rawVideo}" target="_blank" class="btn-secondary" style="padding: 4px 8px; font-size: 11px; text-decoration: none; color: var(--primary); border-color: rgba(188, 48, 95, 0.3);">
                                     Raw Video
@@ -595,6 +600,7 @@ export function renderStudioEditor() {
                 <th>Status</th>
                 <th>Revisi & Note</th>
                 <th>Bahan Mentah</th>
+                <th>Hasil Edit & Revisi</th>
                 <th style="text-align: center;">Aksi</th>
             </tr>
         `;
@@ -602,7 +608,7 @@ export function renderStudioEditor() {
 
     if (tableBody) {
         if (filtered.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 30px; color: var(--text-muted);">Tidak ada penugasan editing.</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 30px; color: var(--text-muted);">Tidak ada penugasan editing.</td></tr>`;
         } else {
             tableBody.innerHTML = filtered.map((t, idx) => {
                 const statusColor = t.status === 'Selesai' ? '#10b981' : (t.status === 'Perlu Revisi' ? '#ef4444' : '#f59e0b');
@@ -626,17 +632,13 @@ export function renderStudioEditor() {
                         </td>
                         <td>${infoCol}</td>
                         <td>
-                            <button type="button" ${isAdmin ? `onclick="window.quickFilterEditorByPerson('${(t.editor || t.assignedEditor || '').replace(/'/g, "\\'")}')"` : ''}
-                                style="font-size: 12px; font-weight: 700; color: #6366f1; background: rgba(99, 102, 241, 0.08); padding: 3px 8px; border-radius: 6px; border: none; cursor: ${isAdmin ? 'pointer' : 'default'};">
-                                ${t.editor || t.assignedEditor || '-'}
-                            </button>
+                            <span style="font-size: 12px; font-weight: 700; color: #6366f1;">${t.editor || t.assignedEditor || '-'}</span>
                         </td>
                         <td style="white-space: nowrap; font-size: 12px; font-weight: 600; color: #ef4444;">${formatTanggalIndo(t.deadline)}</td>
                         <td>
-                            <button type="button" onclick="window.quickFilterEditorByStatus('${(t.status || 'Belum Dikerjakan').replace(/'/g, "\\'")}')"
-                                style="font-size: 11px; background: ${statusColor}18; color: ${statusColor}; border: 1px solid ${statusColor}40; padding: 2px 8px; border-radius: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;">
+                            <span style="font-size: 11px; background: ${statusColor}18; color: ${statusColor}; border: 1px solid ${statusColor}40; padding: 2px 8px; border-radius: 12px; font-weight: 700; white-space: nowrap;">
                                 ${t.status || 'Belum Dikerjakan'}
-                            </button>
+                            </span>
                         </td>
                         <td>${revCell}</td>
                         <td style="white-space: nowrap;">
@@ -645,6 +647,7 @@ export function renderStudioEditor() {
                                 ${t.storyboard ? `<a href="${t.storyboard}" target="_blank" class="btn-secondary" style="padding: 2px 6px; font-size: 11px; text-decoration: none;">Story</a>` : ''}
                             </div>
                         </td>
+                        <td>${renderTaskResultLinksHtml(t, { compact: true })}</td>
                         <td style="text-align: center;">
                             <button type="button" class="btn-primary" style="background: #6366f1; border-color: #6366f1; color: #fff; padding: 4px 8px; font-size: 11px;" onclick="window.openEditorTaskModal('${t.id}')">
                                 Edit
@@ -703,6 +706,24 @@ export function openEditorTaskModal(taskId) {
     }
 
     document.getElementById('modal-editor-input-hasil').value = t.hasilEdit || '';
+
+    const histBox = document.getElementById('modal-editor-history-box');
+    const histLinks = document.getElementById('modal-editor-history-links');
+    if (histBox && histLinks) {
+        const { versions } = getTaskResultLinks(t);
+        if (versions.length > 0) {
+            histBox.style.display = 'block';
+            histLinks.innerHTML = versions.map(v => `
+                <a href="${String(v.url).replace(/"/g, '&quot;')}" target="_blank" class="btn-secondary"
+                    style="padding: 3px 9px; font-size: 11px; text-decoration: none; color: #059669; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.08); font-weight: 700;">
+                    ${v.label}
+                </a>
+            `).join('');
+        } else {
+            histBox.style.display = 'none';
+            histLinks.innerHTML = '';
+        }
+    }
 
     const volunteerGroup = document.getElementById('modal-editor-volunteer-status-group');
     const volunteerSelect = document.getElementById('modal-editor-volunteer-status');
@@ -792,8 +813,6 @@ export async function submitEditorTaskModal() {
 
     const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
     const hasilEditVal = document.getElementById('modal-editor-input-hasil').value.trim();
-
-    t.hasilEdit = hasilEditVal;
     const oldEditor = (t.editor || t.assignedEditor || '').trim();
     let reassigned = false;
 
@@ -842,6 +861,12 @@ export async function submitEditorTaskModal() {
         } else {
             t.status = chosenStatus;
         }
+    }
+
+    if (hasilEditVal) {
+        recordTaskResultHistory(t, hasilEditVal, t.note || '');
+    } else {
+        t.hasilEdit = '';
     }
 
     saveStoredEditorTasks(tasks);

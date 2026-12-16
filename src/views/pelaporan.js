@@ -5,6 +5,7 @@ import { api } from '../services/api.js';
 import { cleanDate, getBulanFromTanggal } from '../utils/helpers.js';
 import { showCustomDialog } from '../utils/dialog.js';
 import { renderPersonsHtml } from './konten.js';
+import { renderTaskResultLinksHtml } from './studioUpload.js';
 import { navigateTo } from '../router/index.js';
 
 export const pelaporanTemplate = `
@@ -131,7 +132,7 @@ export function getAllVolunteerActivities() {
         const cleanTgl = cleanDate(taskDate);
         const subDesc = t.tipe === 'Video Pembelajaran'
             ? `Mata Kuliah: ${t.mataKuliah || '-'} (Kode: ${t.kodeMk || '-'}) | Dosen: ${t.dosen || '-'}`
-            : `Episode: ${t.episode || '-'} | Narasumber: ${t.narasumber || '-'} | Host: ${t.host || '-'}`;
+            : `Host: ${t.host || '-'} | Narasumber: ${t.narasumber || '-'}`;
         const fullDesc = `${subDesc} [Status: ${t.status || '-'}]${t.note ? ' | Catatan: ' + t.note : ''}`;
 
         activities.push({
@@ -241,14 +242,15 @@ export function renderPelaporan() {
                 evidenceLinks.push(`<span style="font-size:10px; color:var(--text-muted);">Mengunggah...</span>`);
             }
         } else {
-            // Studio task
-            if (c.linkPublikasi) {
-                evidenceLinks.push(`<a href="${c.linkPublikasi}" target="_blank" class="btn-primary" style="background:#10b981; padding:4px 8px; font-size:11px; text-decoration:none; display:inline-block; margin-bottom:4px;">Hasil Video</a>`);
+            // Studio task: tampilkan hasil utama + seluruh versi revisi langsung + bahan RAW
+            const resLinks = renderTaskResultLinksHtml(c.rawItem, { compact: true });
+            if (c.linkPublikasi || (c.rawItem && Array.isArray(c.rawItem.hasilHistory) && c.rawItem.hasilHistory.length > 0)) {
+                evidenceLinks.push(resLinks);
             }
             if (c.linkRaw) {
                 evidenceLinks.push(`<a href="${c.linkRaw}" target="_blank" class="btn-secondary" style="padding:3px 7px; font-size:10px; text-decoration:none; display:inline-block;">Bahan RAW</a>`);
             }
-            if (!c.linkPublikasi && !c.linkRaw) {
+            if (evidenceLinks.length === 0) {
                 evidenceLinks.push(`<span style="font-size:11px; color:var(--text-muted);">${c.status}</span>`);
             }
         }
@@ -286,7 +288,7 @@ export function renderPelaporan() {
             `;
         } else if (c.sourceType === 'studio_task') {
             actionBtns = `
-                <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #6366f1; border-color: #6366f1;" onclick="navigateTo('/studio-editor')" title="Buka di Studio Editor">
+                <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #6366f1; border-color: #6366f1;" onclick="if(typeof window.openEditorTaskModal==='function'){window.openEditorTaskModal('${c.id}');}else{navigateTo('/studio-editor');}" title="Buka Tugas di Studio Editor">
                     Buka Studio
                 </button>
             `;

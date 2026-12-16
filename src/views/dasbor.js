@@ -5,6 +5,7 @@ import { api } from '../services/api.js';
 import { getSkeletonStatNumber, getSkeletonBreakdown } from '../utils/skeleton.js';
 import { cleanDate, formatTanggalIndo } from '../utils/helpers.js';
 import { filterAbsensiByDate, getLocalDateKey } from '../services/firebase.js';
+import { renderTaskResultLinksHtml } from './studioUpload.js';
 
 let currentRecentFilter = 'all';
 let dashboardShowAllRows = false;
@@ -126,7 +127,7 @@ export const dasborTemplate = `
                         </div>
                     </div>
                     <div class="stat-value" id="stat-video-val" style="color: #6366f1;">${getSkeletonStatNumber()}</div>
-                    <div class="stat-desc" id="stat-video-sub">0 Selesai · 0 Sedang Diedit</div>
+                    <div class="stat-desc" id="stat-video-sub">0 Review · 0 Selesai · 0 Proses</div>
                 </div>
 
                 <!-- 3. Presensi Kehadiran -->
@@ -142,7 +143,7 @@ export const dasborTemplate = `
                         </div>
                     </div>
                     <div class="stat-value" id="stat-absensi-val" style="color: #10b981;">${getSkeletonStatNumber()}</div>
-                    <div class="stat-desc" id="stat-absensi-sub">0 Hari Ini · 0 Total terekam</div>
+                    <div class="stat-desc" id="stat-absensi-sub">0 Hadir · 0 Total</div>
                 </div>
 
                 <!-- 4. Jurnal Kegiatan KKN -->
@@ -159,19 +160,6 @@ export const dasborTemplate = `
                     </div>
                     <div class="stat-value" id="stat-jurnal-val" style="color: #f59e0b;">${getSkeletonStatNumber()}</div>
                     <div class="stat-desc" id="stat-jurnal-sub">Total catatan kegiatan</div>
-                </div>
-            </div>
-
-            <!-- Progress Ringkas Semua Alur Kerja (Klik untuk lihat progres / buka menu) -->
-            <div class="box-card" style="padding: 1rem 1.15rem; margin-bottom: 1rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.85rem;">
-                    <div>
-                        <h3 class="box-title" style="margin: 0; font-size: 0.98rem;">Ringkasan Progres Semua Pekerjaan</h3>
-                        <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 2px;">Klik kartu di bawah untuk menyaring daftar progres atau menuju modul terkait</div>
-                    </div>
-                    <div id="dashboard-alert-badges" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
-                </div>
-                <div id="dashboard-overall-progress-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 0.65rem;">
                 </div>
             </div>
 
@@ -230,41 +218,41 @@ export const dasborTemplate = `
                 </div>
             </div>
 
-            <!-- Ringkasan & Pencarian Semua Progres Pekerjaan -->
-            <div id="dashboard-progress-table-card" class="box-card" style="padding: 1.15rem; margin-top: 1rem; margin-bottom: 2rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.65rem;">
+            <!-- Ringkasan & Pencarian Pekerjaan Terbaru -->
+            <div id="dashboard-progress-table-card" class="box-card" style="padding: 1.25rem; margin-top: 1rem; margin-bottom: 2rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.75rem;">
                     <div>
-                        <h3 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-main);">Semua Progres & Pencarian Pekerjaan</h3>
-                        <div id="dashboard-jobs-counter" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Memuat progres pekerjaan...</div>
+                        <h3 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-main);">Daftar Pekerjaan Terbaru</h3>
+                        <div id="dashboard-jobs-counter" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">Memuat data pekerjaan...</div>
                     </div>
-                    <button type="button" id="btn-dashboard-reset-filter" onclick="window.resetDashboardFilters()" class="btn-secondary" style="display: none; padding: 4px 10px; font-size: 11px;">Reset Filter</button>
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+                        <div class="view-toggle-btns" style="flex-wrap: wrap;">
+                            <button class="toggle-btn active" id="tab-recent-all" onclick="window.setDashboardRecentFilter('all')">Semua</button>
+                            <button class="toggle-btn" id="tab-recent-konten" onclick="window.setDashboardRecentFilter('konten')">Konten</button>
+                            <button class="toggle-btn" id="tab-recent-video" onclick="window.setDashboardRecentFilter('video')">Video</button>
+                            <button class="toggle-btn" id="tab-recent-aset" onclick="window.setDashboardRecentFilter('aset')">Material</button>
+                            <button class="toggle-btn" id="tab-recent-jurnal" onclick="window.setDashboardRecentFilter('jurnal')">Jurnal</button>
+                            <button class="toggle-btn" id="tab-recent-absensi" onclick="window.setDashboardRecentFilter('absensi')">Presensi</button>
+                        </div>
+                        <button type="button" id="btn-dashboard-reset-filter" onclick="window.resetDashboardFilters()" class="btn-secondary" style="display: none; padding: 4px 10px; font-size: 11px;">Reset Filter</button>
+                    </div>
                 </div>
 
-                <!-- Category Clickable Pills -->
-                <div id="dashboard-cat-pills" style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;">
-                    <button class="quick-pill-btn active" id="tab-recent-all" onclick="window.setDashboardRecentFilter('all')">Semua</button>
-                    <button class="quick-pill-btn" id="tab-recent-konten" onclick="window.setDashboardRecentFilter('konten')">Konten</button>
-                    <button class="quick-pill-btn" id="tab-recent-video" onclick="window.setDashboardRecentFilter('video')">Video Editing</button>
-                    <button class="quick-pill-btn" id="tab-recent-aset" onclick="window.setDashboardRecentFilter('aset')">Bank Material</button>
-                    <button class="quick-pill-btn" id="tab-recent-jurnal" onclick="window.setDashboardRecentFilter('jurnal')">Jurnal</button>
-                    <button class="quick-pill-btn" id="tab-recent-absensi" onclick="window.setDashboardRecentFilter('absensi')">Presensi</button>
-                </div>
-
-                <!-- Search & Filters -->
+                <!-- Filter Pencarian, PIC/Editor & Status -->
                 <div class="dashboard-filter-grid" style="margin-bottom: 0.9rem;">
                     <input type="text" id="dashboard-job-search" class="filter-select"
-                        placeholder="Cari judul, matkul, PIC/editor, uploader..." oninput="window.renderRecentTable()">
+                        placeholder="Cari judul, mata kuliah, PIC/editor, atau uploader..." oninput="window.renderRecentTable()">
                     <select id="dashboard-job-pic" class="filter-select" onchange="window.renderRecentTable()">
-                        <option value="ALL">Semua PIC / Relawan</option>
+                        <option value="ALL">Semua PIC / Editor</option>
                     </select>
                     <select id="dashboard-job-status" class="filter-select" onchange="window.renderRecentTable()">
-                        <option value="ALL">Semua Progres</option>
-                        <option value="OVERDUE">Melewati Deadline (Telat)</option>
+                        <option value="ALL">Semua Status</option>
+                        <option value="REVIEW">Menunggu Review Admin</option>
                         <option value="REVISION">Perlu Revisi</option>
-                        <option value="REVIEW">Menunggu Review</option>
-                        <option value="IN_PROGRESS">Sedang Berjalan</option>
-                        <option value="PENDING">Antrean / Belum Dikerjakan</option>
+                        <option value="IN_PROGRESS">Sedang Dikerjakan / Proses</option>
+                        <option value="PENDING">Belum Dikerjakan / Konsep</option>
                         <option value="DONE">Selesai / Published</option>
+                        <option value="OVERDUE">Melewati Deadline</option>
                     </select>
                 </div>
 
@@ -274,10 +262,10 @@ export const dasborTemplate = `
                             <tr>
                                 <th style="width: 105px;">Tanggal</th>
                                 <th style="width: 120px;">Kategori</th>
-                                <th>Judul / Pekerjaan</th>
+                                <th>Judul / Penugasan</th>
                                 <th style="width: 165px;">PIC / Editor</th>
-                                <th style="width: 135px;">Progres</th>
-                                <th style="width: 110px; text-align: center;">Aksi</th>
+                                <th style="width: 145px;">Status</th>
+                                <th style="width: 160px; text-align: center;">Hasil / Tautan</th>
                             </tr>
                         </thead>
                         <tbody id="dashboard-recent-table-body">
@@ -429,11 +417,13 @@ function collectAllDashboardWorkItems() {
 
     (state.contentPlans || []).forEach(c => {
         const st = c.Status || 'Idea / Konsep';
+        const activityKey = c.updatedAt || c.createdAt || c.Tanggal || '';
         items.push({
             id: c.ID || '',
             cat: 'konten',
             type: 'Konten',
             date: c.Tanggal || c.createdAt || '',
+            sortKey: activityKey,
             cleanDate: cleanDate(c.Tanggal) || '-',
             title: c.Judul || 'Tanpa Judul',
             subtitle: [c.Platform, c["Content Pillar"]].filter(Boolean).join(' · '),
@@ -442,7 +432,9 @@ function collectAllDashboardWorkItems() {
             status: st,
             progressGroup: classifyWorkProgress(st, false),
             isOverdue: false,
-            link: c["Link Publikasi"] || ''
+            link: c["Link Publikasi"] || '',
+            fotoBukti: c["Foto Bukti"] || '',
+            rawTask: null
         });
     });
 
@@ -451,20 +443,23 @@ function collectAllDashboardWorkItems() {
         const st = t.status || 'Belum Dikerjakan';
         const overdue = Boolean(t.deadline && t.deadline !== '-' && st !== 'Selesai' && st !== 'Disetujui' && String(t.deadline).trim() < todayKey);
         const edName = t.editor || t.assignedEditor || '-';
+        const activityKey = t.updatedAt || t.createdAt || taskDate || '';
         items.push({
             id: t.id || '',
             cat: 'video',
             type: t.tipe || 'Video Editing',
             date: taskDate,
+            sortKey: activityKey,
             cleanDate: t.deadline ? formatTanggalIndo(t.deadline) : cleanDate(taskDate),
             title: t.judul || 'Tanpa Judul Video',
             subtitle: t.mataKuliah ? `${t.kodeMk ? '[' + t.kodeMk + '] ' : ''}${t.mataKuliah}` : (t.host ? `Host: ${t.host}` : ''),
             pic: edName,
             allPersons: [edName, t.uploader].filter(Boolean).join(', '),
-            status: overdue ? `${st} (Telat)` : st,
-            progressGroup: classifyWorkProgress(st, overdue),
+            status: st,
+            progressGroup: classifyWorkProgress(st, false),
             isOverdue: overdue,
-            link: t.hasilEdit || t.rawVideo || ''
+            link: t.hasilEdit || t.rawVideo || '',
+            rawTask: t
         });
     });
 
@@ -476,6 +471,7 @@ function collectAllDashboardWorkItems() {
             cat: 'aset',
             type: a.kategori || 'Bank Material',
             date: dStr || a.createdAt || '',
+            sortKey: a.updatedAt || a.createdAt || dStr || '',
             cleanDate: dStr ? formatTanggalIndo(dStr) : '-',
             title: a.nama || 'Materi Aset',
             subtitle: a.keterangan || '',
@@ -484,7 +480,8 @@ function collectAllDashboardWorkItems() {
             status: st,
             progressGroup: 'DONE',
             isOverdue: false,
-            link: a.driveUrl || a.link || ''
+            link: a.driveUrl || a.link || '',
+            rawTask: null
         });
     });
 
@@ -494,6 +491,7 @@ function collectAllDashboardWorkItems() {
             cat: 'jurnal',
             type: 'Jurnal KKN',
             date: j.tanggal || j.createdAt || '',
+            sortKey: j.updatedAt || j.createdAt || j.tanggal || '',
             cleanDate: cleanDate(j.tanggal) || '-',
             title: j.uraian ? (j.uraian.length > 75 ? j.uraian.substring(0, 75) + '...' : j.uraian) : 'Catatan Jurnal',
             subtitle: j.jamShift || j.durasi || '',
@@ -502,7 +500,8 @@ function collectAllDashboardWorkItems() {
             status: 'Tercatat',
             progressGroup: 'DONE',
             isOverdue: false,
-            link: ''
+            link: '',
+            rawTask: null
         });
     });
 
@@ -514,6 +513,7 @@ function collectAllDashboardWorkItems() {
             cat: 'absensi',
             type: 'Presensi',
             date: a.tanggal || (a.createdAt ? a.createdAt.split('T')[0] : ''),
+            sortKey: a.createdAt || a.tanggal || '',
             cleanDate: cleanDate(a.tanggal) || '-',
             title: a.notulensi ? (a.notulensi.length > 70 ? a.notulensi.substring(0, 70) + '...' : a.notulensi) : `Kehadiran ${n}`,
             subtitle: a.waktu ? `${a.waktu}${a.lokasi && a.lokasi !== '-' ? ' · ' + a.lokasi : ''}` : (a.divisi || ''),
@@ -522,7 +522,8 @@ function collectAllDashboardWorkItems() {
             status: 'Hadir',
             progressGroup: 'DONE',
             isOverdue: false,
-            link: (a.foto && String(a.foto).startsWith('http')) ? a.foto : ''
+            link: (a.foto && String(a.foto).startsWith('http')) ? a.foto : '',
+            rawTask: null
         });
     });
 
@@ -544,7 +545,7 @@ function populateDashboardPicDropdown(allItems) {
             .forEach(s => names.add(s));
     });
     const sorted = Array.from(names).sort((a, b) => a.localeCompare(b, 'id'));
-    picEl.innerHTML = '<option value="ALL">Semua PIC / Relawan</option>' +
+    picEl.innerHTML = '<option value="ALL">Semua PIC / Editor</option>' +
         sorted.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('');
     picEl.value = (prev === 'ALL' || sorted.includes(prev)) ? prev : 'ALL';
 }
@@ -608,7 +609,7 @@ export function renderRecentTable() {
         return true;
     });
 
-    filtered.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    filtered.sort((a, b) => (b.sortKey || b.date || '').localeCompare(a.sortKey || a.date || ''));
 
     const hasFilter = Boolean(currentRecentFilter !== 'all' || searchVal || filterPic !== 'ALL' || filterStatus !== 'ALL');
     const resetBtn = document.getElementById('btn-dashboard-reset-filter');
@@ -619,7 +620,7 @@ export function renderRecentTable() {
 
     const counterEl = document.getElementById('dashboard-jobs-counter');
     if (counterEl) {
-        counterEl.textContent = `Menampilkan ${displayItems.length} dari ${filtered.length} item pekerjaan`;
+        counterEl.textContent = `Menampilkan ${displayItems.length} dari ${filtered.length} pekerjaan`;
     }
 
     const showMoreWrap = document.getElementById('dashboard-show-more-wrap');
@@ -629,14 +630,14 @@ export function renderRecentTable() {
             showMoreWrap.style.display = 'flex';
             showMoreBtn.textContent = dashboardShowAllRows
                 ? 'Tampilkan Lebih Sedikit (15)'
-                : `Tampilkan Semua (${filtered.length} Item)`;
+                : `Tampilkan Semua (${filtered.length} Data)`;
         } else {
             showMoreWrap.style.display = 'none';
         }
     }
 
     if (displayItems.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2.5rem; color: var(--text-muted);">Tidak ada pekerjaan yang cocok dengan filter pencarian ini.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2.5rem; color: var(--text-muted);">Belum ada data pekerjaan yang sesuai dengan filter pencarian.</td></tr>`;
         return;
     }
 
@@ -647,10 +648,17 @@ export function renderRecentTable() {
         else if (row.progressGroup === 'REVIEW') statusColor = '#f59e0b';
         else if (row.progressGroup === 'REVISION' || row.progressGroup === 'OVERDUE') statusColor = '#ef4444';
 
-        const safeId = String(row.id || '').replace(/'/g, "\\'");
-        const openBtn = `<button type="button" class="btn-secondary" onclick="window.openDashboardWorkItem('${row.cat}', '${safeId}')" style="padding: 2px 7px; font-size: 11px;">Kelola</button>`;
-        const linkHtml = row.link
-            ? `<a href="${row.link}" target="_blank" style="color: var(--primary); font-weight: 600; text-decoration: underline; font-size: 0.78rem;">Buka</a>`
+        let linkHtml = '<span style="color: var(--text-muted); font-size: 0.8rem;">-</span>';
+        if (row.cat === 'video' && row.rawTask) {
+            linkHtml = renderTaskResultLinksHtml(row.rawTask, { compact: true, includeRawFallback: true });
+        } else if (row.link) {
+            linkHtml = `<a href="${String(row.link).replace(/"/g, '&quot;')}" target="_blank" style="color: var(--primary); font-weight: 600; text-decoration: underline; font-size: 0.8rem;">Buka Link</a>`;
+        } else if (row.fotoBukti && String(row.fotoBukti).startsWith('http')) {
+            linkHtml = `<a href="${String(row.fotoBukti).replace(/"/g, '&quot;')}" target="_blank" style="color: #10b981; font-weight: 600; text-decoration: underline; font-size: 0.8rem;">Lihat Foto</a>`;
+        }
+
+        const deadlineNote = (row.cat === 'video' && row.isOverdue)
+            ? `<div style="font-size: 0.68rem; color: #ef4444; font-weight: 700; margin-top: 2px;">Lewat Deadline</div>`
             : '';
 
         return `
@@ -661,23 +669,14 @@ export function renderRecentTable() {
                     <div style="font-weight: 600; color: var(--text-main); line-height: 1.35;">${row.title}</div>
                     ${row.subtitle ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;">${row.subtitle}</div>` : ''}
                 </td>
-                <td style="font-size: 0.82rem;">
-                    <button type="button" onclick="window.applyDashboardQuickFilter({ searchText: '' }); document.getElementById('dashboard-job-pic').value='${row.pic.replace(/'/g, "\\'")}'; window.renderRecentTable();"
-                        style="background: none; border: none; padding: 0; color: var(--text-main); font-weight: 600; cursor: pointer; text-align: left; text-decoration: underline dotted;">
-                        ${row.pic}
-                    </button>
-                </td>
+                <td style="font-size: 0.82rem;">${row.pic}</td>
                 <td>
                     <span class="status-badge" style="background: ${statusColor}18; color: ${statusColor}; border: 1px solid ${statusColor}35; font-size: 0.72rem; padding: 2px 8px;">
                         ${row.status}
                     </span>
+                    ${deadlineNote}
                 </td>
-                <td style="text-align: center; white-space: nowrap;">
-                    <div style="display: inline-flex; align-items: center; gap: 5px;">
-                        ${openBtn}
-                        ${linkHtml}
-                    </div>
-                </td>
+                <td style="text-align: center;">${linkHtml}</td>
             </tr>
         `;
     }).join('');
@@ -691,7 +690,8 @@ export function renderDashboard() {
 
     const totalEditorTasks = (state.allEditorTasks || []).length;
     const doneEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Selesai" || t.status === "Disetujui").length;
-    const processEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Sedang Dikerjakan" || t.status === "Sedang Diedit" || t.status === "Menunggu Review Admin" || t.status === "Siap Direview" || t.status === "Perlu Revisi" || t.status === "Revisi").length;
+    const reviewEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Menunggu Review Admin" || t.status === "Siap Direview").length;
+    const processEditorTasks = Math.max(0, totalEditorTasks - doneEditorTasks - reviewEditorTasks);
 
     const todayAbsensi = filterAbsensiByDate(state.absensiList || []);
     const todayAbsensiCount = todayAbsensi.filter(a => {
@@ -700,87 +700,6 @@ export function renderDashboard() {
     }).length;
     const totalAbsensi = (state.absensiList || []).length;
     const totalJurnal = (state.allJurnalDataAdmin || []).length;
-
-    const totalAset = (state.asetVideoList || []).length;
-    const totalVolunteers = Object.keys(dataVolunteer || {}).filter(n => n !== 'Administrator Sistem' && !n.toLowerCase().includes('admin')).length;
-    const todayKey = getLocalDateKey(new Date());
-    const overdueVideoTasks = (state.allEditorTasks || []).filter(t => t.deadline && t.deadline !== '-' && t.status !== 'Selesai' && t.status !== 'Disetujui' && String(t.deadline).trim() < todayKey).length;
-    const revisiVideoTasks = (state.allEditorTasks || []).filter(t => t.status === 'Perlu Revisi' || t.status === 'Revisi').length;
-    const reviewVideoTasks = (state.allEditorTasks || []).filter(t => t.status === 'Menunggu Review Admin' || t.status === 'Siap Direview').length;
-
-    const alertContainer = document.getElementById('dashboard-alert-badges');
-    if (alertContainer) {
-        const badges = [];
-        if (overdueVideoTasks > 0) {
-            badges.push(`<button type="button" onclick="window.applyDashboardQuickFilter({ category: 'video', statusGroup: 'OVERDUE' })" style="background: rgba(239,68,68,0.12); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;">${overdueVideoTasks} Video Lewat Deadline</button>`);
-        }
-        if (revisiVideoTasks > 0) {
-            badges.push(`<button type="button" onclick="window.applyDashboardQuickFilter({ category: 'video', statusGroup: 'REVISION' })" style="background: rgba(245,158,11,0.12); color: #d97706; border: 1px solid rgba(245,158,11,0.3); padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;">${revisiVideoTasks} Perlu Revisi</button>`);
-        }
-        if (reviewVideoTasks > 0) {
-            badges.push(`<button type="button" onclick="window.applyDashboardQuickFilter({ category: 'video', statusGroup: 'REVIEW' })" style="background: rgba(99,102,241,0.12); color: #6366f1; border: 1px solid rgba(99,102,241,0.3); padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;">${reviewVideoTasks} Menunggu Review</button>`);
-        }
-        alertContainer.innerHTML = badges.join('');
-    }
-
-    const overallGrid = document.getElementById('dashboard-overall-progress-grid');
-    if (overallGrid) {
-        const kontenPct = totalKonten > 0 ? Math.round((pubKonten / totalKonten) * 100) : 0;
-        const videoPct = totalEditorTasks > 0 ? Math.round((doneEditorTasks / totalEditorTasks) * 100) : 0;
-        const absPct = totalVolunteers > 0 ? Math.min(100, Math.round((todayAbsensiCount / totalVolunteers) * 100)) : 0;
-
-        const streamCards = [
-            {
-                title: 'Content Plan',
-                metric: `${pubKonten} / ${totalKonten} Published`,
-                pct: kontenPct,
-                color: '#BC305F',
-                onClick: `window.applyDashboardQuickFilter({ category: 'konten', statusGroup: 'ALL' })`
-            },
-            {
-                title: 'Video Studio',
-                metric: `${doneEditorTasks} / ${totalEditorTasks} Selesai`,
-                pct: videoPct,
-                color: '#6366f1',
-                onClick: `window.applyDashboardQuickFilter({ category: 'video', statusGroup: 'ALL' })`
-            },
-            {
-                title: 'Bank Material',
-                metric: `${totalAset} Materi Tersimpan`,
-                pct: totalAset > 0 ? 100 : 0,
-                color: '#8b5cf6',
-                onClick: `window.applyDashboardQuickFilter({ category: 'aset', statusGroup: 'ALL' })`
-            },
-            {
-                title: 'Presensi Hari Ini',
-                metric: `${todayAbsensiCount} / ${totalVolunteers} Relawan`,
-                pct: absPct,
-                color: '#10b981',
-                onClick: `window.applyDashboardQuickFilter({ category: 'absensi', statusGroup: 'ALL' })`
-            },
-            {
-                title: 'Jurnal Harian',
-                metric: `${totalJurnal} Catatan Terisi`,
-                pct: totalJurnal > 0 ? 100 : 0,
-                color: '#f59e0b',
-                onClick: `window.applyDashboardQuickFilter({ category: 'jurnal', statusGroup: 'ALL' })`
-            }
-        ];
-
-        overallGrid.innerHTML = streamCards.map(sc => `
-            <button type="button" onclick="${sc.onClick}"
-                style="text-align: left; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.7rem 0.8rem; cursor: pointer; display: flex; flex-direction: column; gap: 6px; transition: border-color 0.2s;">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
-                    <span style="font-weight: 700; font-size: 0.8rem; color: var(--text-main);">${sc.title}</span>
-                    <span style="font-weight: 700; font-size: 0.72rem; color: ${sc.color};">${sc.pct}%</span>
-                </div>
-                <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">${sc.metric}</div>
-                <div class="progress-track" style="height: 6px;">
-                    <div class="progress-bar" style="width: ${sc.pct}%; background: ${sc.color};"></div>
-                </div>
-            </button>
-        `).join('');
-    }
 
     // 2. UPDATE TOP 4 STAT CARDS
     const elKontenVal = document.getElementById('stat-konten-val');
@@ -796,13 +715,13 @@ export function renderDashboard() {
     if (elKontenSub) elKontenSub.textContent = `${pubKonten} Published · ${processKonten} Proses`;
 
     if (elVideoVal) elVideoVal.textContent = totalEditorTasks;
-    if (elVideoSub) elVideoSub.textContent = `${doneEditorTasks} Selesai · ${processEditorTasks} Sedang Diedit`;
+    if (elVideoSub) elVideoSub.textContent = `${reviewEditorTasks} Review · ${doneEditorTasks} Selesai · ${processEditorTasks} Proses`;
 
     if (elAbsensiVal) elAbsensiVal.textContent = todayAbsensiCount;
-    if (elAbsensiSub) elAbsensiSub.textContent = `${todayAbsensiCount} Hari Ini · ${totalAbsensi} Total terekam`;
+    if (elAbsensiSub) elAbsensiSub.textContent = `${todayAbsensiCount} Hadir · ${totalAbsensi} Total`;
 
     if (elJurnalVal) elJurnalVal.textContent = totalJurnal;
-    if (elJurnalSub) elJurnalSub.textContent = `Total logbook terisi`;
+    if (elJurnalSub) elJurnalSub.textContent = `Total catatan kegiatan`;
 
     // ==========================================
     // CHART 1: ALUR KERJA RENCANA KONTEN
@@ -839,9 +758,8 @@ export function renderDashboard() {
     if (contentContainer) {
         contentContainer.innerHTML = contentChartItems.map(item => {
             const pct = totalKonten > 0 ? Math.round((item.count / totalKonten) * 100) : 0;
-            const grp = classifyWorkProgress(item.label, false);
             return `
-              <div class="breakdown-item clickable" onclick="window.applyDashboardQuickFilter({ category: 'konten', statusGroup: '${grp}', searchText: '${item.label.replace(/'/g, "\\'")}' })" title="Klik untuk melihat daftar konten status ini">
+              <div class="breakdown-item">
                 <div class="breakdown-info">
                   <span><span class="breakdown-legend-dot" style="background: ${item.color};"></span>${item.label}</span>
                   <span><strong>${item.count}</strong> (${pct}%)</span>
@@ -886,9 +804,8 @@ export function renderDashboard() {
     if (editorContainer) {
         editorContainer.innerHTML = editorChartItems.map(item => {
             const pct = totalEditorTasks > 0 ? Math.round((item.count / totalEditorTasks) * 100) : 0;
-            const grp = classifyWorkProgress(item.label, false);
             return `
-              <div class="breakdown-item clickable" onclick="window.applyDashboardQuickFilter({ category: 'video', statusGroup: '${grp}', searchText: '' })" title="Klik untuk melihat tugas video dengan status ini">
+              <div class="breakdown-item">
                 <div class="breakdown-info">
                   <span><span class="breakdown-legend-dot" style="background: ${item.color};"></span>${item.label}</span>
                   <span><strong>${item.count}</strong> (${pct}%)</span>

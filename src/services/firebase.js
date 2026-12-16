@@ -201,6 +201,9 @@ export function setupFirebaseListeners() {
             if (typeof window.renderAsetVideo === 'function') {
                 window.renderAsetVideo();
             }
+            if (typeof window.renderDashboard === 'function') {
+                window.renderDashboard();
+            }
         }, (err) => console.log("Firestore aset video notice:", err));
 
         // Proactive purge of legacy dummy documents in Firestore

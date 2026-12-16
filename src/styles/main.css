@@ -2953,19 +2953,6 @@
     box-shadow: 0 2px 6px rgba(188, 48, 95, 0.25);
 }
 
-/* Clickable Dashboard Chart Breakdown Rows */
-.breakdown-item.clickable {
-    cursor: pointer;
-    padding: 4px 6px;
-    margin: -4px -6px;
-    border-radius: 8px;
-    transition: background-color 0.15s ease;
-}
-
-.breakdown-item.clickable:hover {
-    background-color: var(--bg-tertiary);
-}
-
 /* Native Mobile Proportional Scaling (Balanced Native App Sizing & Respects User Device Font Settings) */
 @media (max-width: 850px) {
     html {

@@ -203,6 +203,123 @@ let currentUploadTab = 'pembelajaran';
 let uploadViewMode = window.innerWidth <= 850 ? 'cards' : 'table';
 let uploadModalType = 'pembelajaran';
 
+export function recordTaskResultHistory(task, newUrl, note = '') {
+    if (!task) return;
+    const cleanUrl = String(newUrl || '').trim();
+    if (!cleanUrl) return;
+
+    const history = Array.isArray(task.hasilHistory) ? [...task.hasilHistory] : [];
+    const oldUrl = String(task.hasilEdit || '').trim();
+
+    // Pertahankan link hasil utama sebelumnya jika belum tercatat di riwayat
+    if (oldUrl && !history.some(h => h && String(h.url || '').trim() === oldUrl)) {
+        history.push({
+            label: 'Hasil Utama',
+            url: oldUrl,
+            note: '',
+            updatedAt: task.updatedAt || task.createdAt || new Date().toISOString()
+        });
+    }
+
+    const revLabelRaw = (task.revisi && task.revisi !== '-' && String(task.revisi).trim() !== '')
+        ? String(task.revisi).trim()
+        : '';
+    const targetLabel = revLabelRaw || (history.length === 0 ? 'Hasil Utama' : 'Hasil Terbaru');
+
+    const existingSameUrlIdx = history.findIndex(h => h && String(h.url || '').trim() === cleanUrl);
+    if (existingSameUrlIdx !== -1) {
+        if (revLabelRaw) history[existingSameUrlIdx].label = revLabelRaw;
+        history[existingSameUrlIdx].updatedAt = new Date().toISOString();
+    } else {
+        const existingSameLabelIdx = history.findIndex(h => h && String(h.label || '').trim().toLowerCase() === targetLabel.toLowerCase());
+        if (existingSameLabelIdx !== -1 && targetLabel !== 'Hasil Utama') {
+            history[existingSameLabelIdx].url = cleanUrl;
+            history[existingSameLabelIdx].note = note || '';
+            history[existingSameLabelIdx].updatedAt = new Date().toISOString();
+        } else {
+            history.push({
+                label: (history.some(h => h.label === targetLabel)) ? `${targetLabel} (${history.length + 1})` : targetLabel,
+                url: cleanUrl,
+                note: note || '',
+                updatedAt: new Date().toISOString()
+            });
+        }
+    }
+
+    task.hasilEdit = cleanUrl;
+    task.hasilHistory = history;
+}
+
+export function getTaskResultLinks(task) {
+    if (!task) return { primaryUrl: '', primaryLabel: 'Lihat Hasil', versions: [] };
+    const safeUrl = (u) => {
+        const s = String(u || '').trim();
+        return /^https?:\/\//i.test(s) ? s : '';
+    };
+    const history = Array.isArray(task.hasilHistory) ? task.hasilHistory : [];
+    const versions = [];
+    const seenUrls = new Set();
+
+    history.forEach(item => {
+        const u = safeUrl(item && item.url);
+        if (u && !seenUrls.has(u)) {
+            seenUrls.add(u);
+            versions.push({
+                label: String(item.label || (versions.length === 0 ? 'Hasil Utama' : `Revisi ${versions.length}`)).trim(),
+                url: u,
+                updatedAt: item.updatedAt || ''
+            });
+        }
+    });
+
+    const mainUrl = safeUrl(task.hasilEdit);
+    if (mainUrl && !seenUrls.has(mainUrl)) {
+        const lbl = (task.revisi && task.revisi !== '-' && String(task.revisi).trim() !== '')
+            ? String(task.revisi).trim()
+            : (versions.length === 0 ? 'Hasil Utama' : 'Hasil Terbaru');
+        versions.push({ label: lbl, url: mainUrl, updatedAt: task.updatedAt || '' });
+    }
+
+    const latestVersion = versions[versions.length - 1] || null;
+    const primaryUrl = mainUrl || (latestVersion ? latestVersion.url : '');
+    const primaryLabel = (versions.length > 1 && latestVersion)
+        ? latestVersion.label
+        : 'Lihat Hasil';
+
+    return { primaryUrl, primaryLabel, versions };
+}
+
+export function renderTaskResultLinksHtml(task, { compact = false, includeRawFallback = false } = {}) {
+    const { primaryUrl, primaryLabel, versions } = getTaskResultLinks(task);
+    if (!primaryUrl) {
+        if (includeRawFallback && task && task.rawVideo && /^https?:\/\//i.test(task.rawVideo)) {
+            const safeRaw = String(task.rawVideo).replace(/"/g, '&quot;');
+            return `<a href="${safeRaw}" target="_blank" style="color: var(--text-muted); font-size: ${compact ? '11px' : '11.5px'}; text-decoration: underline;">Bahan Raw</a>`;
+        }
+        return `<span style="font-size: 11px; color: var(--text-muted); font-style: italic;">Belum ada hasil</span>`;
+    }
+
+    const escapeAttr = (s) => String(s || '').replace(/"/g, '&quot;');
+    const pad = compact ? '3px 7px' : '4px 9px';
+    const fontSz = compact ? '11px' : '11.5px';
+
+    let html = `<a href="${escapeAttr(primaryUrl)}" target="_blank" class="btn-primary" style="background: #10b981; border-color: #10b981; color: #fff; padding: ${pad}; font-size: ${fontSz}; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; font-weight: 700;" title="Buka link video hasil editing terbaru">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 12px; height: 12px; flex-shrink: 0;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>${versions.length > 1 ? primaryLabel : 'Lihat Hasil'}</span>
+    </a>`;
+
+    if (versions.length > 1) {
+        const revLinks = versions
+            .filter(v => v.url !== primaryUrl)
+            .map(v => `<a href="${escapeAttr(v.url)}" target="_blank" style="font-size: 10.5px; background: rgba(16, 185, 129, 0.1); color: #059669; border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 6px; border-radius: 6px; font-weight: 600; text-decoration: none; display: inline-block;" title="Buka versi ${escapeAttr(v.label)}">${v.label}</a>`);
+        if (revLinks.length > 0) {
+            html = `<div style="display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px;">${html}${revLinks.join('')}</div>`;
+        }
+    }
+
+    return html;
+}
+
 export function getStoredEditorTasks() {
     try {
         const stored = localStorage.getItem('volabs_editor_tasks');
@@ -324,11 +441,7 @@ export function renderStudioUpload() {
                     </a>
                 ` : '';
 
-                const hasilEditBadge = t.hasilEdit ? `
-                    <a href="${t.hasilEdit}" target="_blank" style="font-size: 11px; background: rgba(16, 185, 129, 0.1); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 2px 8px; border-radius: 12px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
-                        <span>Lihat Hasil Edit</span>
-                    </a>
-                ` : '<span style="font-size: 11px; color: var(--text-muted); font-style: italic;">Belum ada hasil edit</span>';
+                const hasilEditBadge = renderTaskResultLinksHtml(t, { compact: false });
 
                 return `
                     <div class="content-card">
@@ -421,7 +534,7 @@ export function renderStudioUpload() {
                             </div>
                         </td>
                         <td>
-                            ${t.hasilEdit ? `<a href="${t.hasilEdit}" target="_blank" style="color: #10b981; font-weight: 700; font-size: 11px; text-decoration: underline;">Buka Link</a>` : '<span style="color: var(--text-muted); font-size: 11px;">-</span>'}
+                            ${renderTaskResultLinksHtml(t, { compact: true })}
                         </td>
                         <td style="text-align: center;">
                             <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 11px; color: #d97706; border-color: rgba(245, 158, 11, 0.35);" onclick="window.openEditUploadModal('${t.id}')">
