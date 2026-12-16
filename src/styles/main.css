@@ -459,15 +459,9 @@
                 flex: 1 1 auto !important;
             }
 
-            #user-profile-text {
+            #user-profile-info,
+            #btn-header-broadcast {
                 display: none !important;
-            }
-
-            #user-profile-info {
-                margin-right: 4px !important;
-                padding-right: 4px !important;
-                gap: 4px !important;
-                border-right: none !important;
             }
 
             /* Bottom Sheet Styles */
@@ -3029,6 +3023,11 @@
         height: 17px !important;
     }
 
+    #user-profile-info,
+    #btn-header-broadcast {
+        display: none !important;
+    }
+
     .notif-count-badge {
         min-width: 18px !important;
         height: 18px !important;
@@ -3538,6 +3537,13 @@
     #view-profil-user-detail .subview-card-form > div:nth-child(2) {
         padding: 0 !important;
         gap: 0.75rem !important;
+    }
+
+    #view-profil-user-detail .subview-card-form > div:nth-child(3) {
+        margin-top: 0.85rem !important;
+        padding: 0.75rem 0.9rem !important;
+        border: 1px solid var(--border-color) !important;
+        border-radius: 12px !important;
     }
 }
 

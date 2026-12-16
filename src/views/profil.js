@@ -31,6 +31,16 @@ export const profilTemplate = `
                         <button class="toggle-btn" id="btn-profil-view-table"
                             onclick="setProfilViewMode('table')">Tabel (Desktop)</button>
                     </div>
+                    <button type="button" class="btn-secondary" id="btn-profil-dir-logout" onclick="logout()"
+                        style="color: #ef4444; border-color: rgba(239, 68, 68, 0.35); display: inline-flex; align-items: center; gap: 5px;"
+                        title="Keluar dari akun">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 15px; height: 15px;">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1">
+                            </path>
+                        </svg>
+                        <span>Keluar</span>
+                    </button>
                 </div>
             </div>
 
@@ -368,14 +378,26 @@ export const profilTemplate = `
                 </div>
 
                 <!-- Footer -->
-                <div style="padding: 0.9rem 1.25rem; background: var(--bg-secondary); border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                <div style="padding: 0.9rem 1.25rem; background: var(--bg-secondary); border-top: 1px solid var(--border-color); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem;">
                     <button type="button" class="btn-secondary" onclick="salinRingkasanProfil()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 5px;">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 14px; height: 14px;">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
                         </svg>
                         <span>Salin Ringkasan</span>
                     </button>
-                    <button type="button" class="btn-secondary" onclick="handleBackProfil()">Kembali</button>
+                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-left: auto;">
+                        <button type="button" class="btn-secondary" id="btn-profil-detail-logout" onclick="logout()"
+                            style="font-size: 12px; color: #ef4444; border-color: rgba(239, 68, 68, 0.35); display: inline-flex; align-items: center; gap: 5px;"
+                            title="Keluar dari akun">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 14px; height: 14px;">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1">
+                                </path>
+                            </svg>
+                            <span>Keluar</span>
+                        </button>
+                        <button type="button" class="btn-secondary" onclick="handleBackProfil()">Kembali</button>
+                    </div>
                 </div>
             </div>
         </section>
@@ -762,6 +784,10 @@ export function openDetailProfilModal(userName, triggerNavigate = true) {
     }
     if (switchContainerEd) {
         switchContainerEd.style.display = isAdmin ? 'inline-flex' : 'none';
+    }
+    const detailLogoutBtn = document.getElementById('btn-profil-detail-logout');
+    if (detailLogoutBtn) {
+        detailLogoutBtn.style.display = isSelf ? 'inline-flex' : 'none';
     }
 
     const meta = getDivisiMeta(currentActiveProfilDetail.div);
