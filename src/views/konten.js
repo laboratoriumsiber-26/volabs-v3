@@ -218,20 +218,26 @@ export const kontenTemplate = `
                         </div>
                     </div>
 
-                    <!-- Row Khusus Super Admin: Pilih Volunteer / Kolaborator Terlibat -->
+                    <!-- Row Khusus Admin: Ubah PIC Utama & Pilih Volunteer / Kolaborator Terlibat -->
                     <div class="form-group" id="group-admin-collab"
                         style="display: none; background: rgba(59, 130, 246, 0.05); padding: 14px; border-radius: 8px; border: 1px dashed rgba(59, 130, 246, 0.3); margin-bottom: 8px;">
+                        <div style="margin-bottom: 10px;">
+                            <label for="field-admin-pic" style="color: #2563eb; font-weight: 700; font-size: 0.82rem; display: block; margin-bottom: 4px;">
+                                PIC Utama (Pindahkan / Atur Penanggung Jawab Konten):
+                            </label>
+                            <select id="field-admin-pic" class="form-select" style="font-size: 12px;"></select>
+                        </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                             <label style="color: #3b82f6; font-weight: 600; display: flex; align-items: center; gap: 6px; font-size: 0.85rem; margin: 0;">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 18px; height: 18px;">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
                                 </svg>
-                                Pilih Volunteer Terlibat:
+                                Pilih Volunteer Kolaborator:
                             </label>
                             <span style="font-size: 10px; color: #3b82f6; font-weight: 500;">Checklist Relawan</span>
                         </div>
                         <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.4;">
-                            Centang nama-nama volunteer yang terlibat dalam konten ini. <b>Catatan:</b> Saat membuat konten baru, nama pertama yang dicentang otomatis menjadi <b>PIC Utama</b>, dan nama lainnya menjadi <b>Kolaborator</b>.
+                            Admin dapat mengubah <b>PIC Utama</b> di atas maupun mencentang anggota <b>Kolaborator</b> di bawah ini kapan saja.
                         </div>
                         <div id="admin-collab-list"
                             style="max-height: 180px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; padding: 8px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 6px; width: 100%; box-sizing: border-box;">
@@ -696,19 +702,27 @@ export function openModal(mode, id = null) {
 
     const groupAdminCollab = document.getElementById('group-admin-collab');
     const collabContainer = document.getElementById('admin-collab-list');
+    const adminPicSelect = document.getElementById('field-admin-pic');
     if (groupAdminCollab && collabContainer) {
-        const isSuperOrAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin');
+        const isSuperOrAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
         if (isSuperOrAdmin) {
             groupAdminCollab.style.display = 'block';
             collabContainer.innerHTML = "";
-            const currentCollabs = (mode === 'edit' && id) ?
-                ((state.contentPlans.find(c => c.ID === id) || {})["Kolaborator"] || "").split(',').map(s => s.trim()) : [];
-            const currentPics = (mode === 'edit' && id) ?
-                ((state.contentPlans.find(c => c.ID === id) || {}).PIC || "").split(',').map(s => s.trim()) : [];
-            const allSelected = [...new Set([...currentPics, ...currentCollabs])];
+            const currentItem = (mode === 'edit' && id) ? (state.contentPlans.find(c => c.ID === id) || {}) : {};
+            const currentCollabs = (currentItem["Kolaborator"] || "").split(',').map(s => s.trim()).filter(Boolean);
+            const currentPics = (currentItem.PIC || "").split(',').map(s => s.trim()).filter(Boolean);
+            const allVolNames = Object.keys(dataVolunteer)
+                .filter(v => v !== 'Administrator Sistem' && !v.toLowerCase().includes('admin'))
+                .sort((a, b) => a.localeCompare(b, 'id'));
 
-            Object.keys(dataVolunteer).sort().forEach(vName => {
-                const isChecked = allSelected.includes(vName) ? 'checked' : '';
+            if (adminPicSelect) {
+                adminPicSelect.innerHTML = `<option value="">-- Otomatis / Pilih PIC Utama --</option>` +
+                    allVolNames.map(vName => `<option value="${vName.replace(/"/g, '&quot;')}">${vName}</option>`).join('');
+                adminPicSelect.value = currentPics[0] || '';
+            }
+
+            allVolNames.forEach(vName => {
+                const isChecked = currentCollabs.includes(vName) ? 'checked' : '';
                 const label = document.createElement('label');
                 label.style.cssText = "display: flex; align-items: center; gap: 6px; font-size: 11px; padding: 6px; cursor: pointer; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary);";
                 label.innerHTML = `<input type="checkbox" name="admin_collab_check" value="${vName}" ${isChecked} style="cursor: pointer;"> <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${vName}</span>`;
@@ -873,23 +887,18 @@ export function initKonten() {
             navigateTo('/konten');
 
             const isEdit = !!id;
-            const isSuperOrAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin');
+            const isSuperOrAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
 
             if (isSuperOrAdmin) {
+                const chosenAdminPic = (document.getElementById('field-admin-pic')?.value || '').trim();
                 const checkedVolunteers = Array.from(document.querySelectorAll('input[name="admin_collab_check"]:checked')).map(cb => cb.value);
-                if (checkedVolunteers.length > 0) {
-                    if (!isEdit) {
-                        itemData.PIC = checkedVolunteers[0];
-                        itemData["Kolaborator"] = checkedVolunteers.slice(1).join(', ');
-                    } else {
-                        const existingPic = (state.contentPlans.find(c => c.ID === id) || {}).PIC || "";
-                        const onlyCollabs = checkedVolunteers.filter(v => !existingPic.includes(v));
-                        itemData["Kolaborator"] = onlyCollabs.join(', ');
-                    }
-                } else if (!isEdit) {
+                const existingPic = isEdit ? ((state.contentPlans.find(c => c.ID === id) || {}).PIC || "") : "";
+                const resolvedPic = chosenAdminPic || (isEdit ? existingPic : checkedVolunteers[0]) || '';
+                itemData.PIC = resolvedPic;
+                itemData["Kolaborator"] = checkedVolunteers.filter(v => v !== resolvedPic).join(', ');
+                if (!itemData.PIC) {
                     const firstVolunteer = Object.keys(dataVolunteer).filter(v => v !== 'Administrator Sistem' && !v.toLowerCase().includes('admin')).sort()[0] || '-';
                     itemData.PIC = firstVolunteer;
-                    itemData["Kolaborator"] = "";
                 }
             } else if (!isEdit) {
                 itemData.PIC = state.currentUser.namaLengkap;

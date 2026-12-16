@@ -1,10 +1,11 @@
-// Studio Editor View Module (Editor Tasks Kanban/Table, Progress Status, Revision Notes & Review)
+// Studio Editor View Module (Editor Tasks Kanban/Table, Progress Status, Revision Notes, Review & Admin Reassign)
 import { state } from '../store/state.js';
+import { dataVolunteer } from '../store/initialData.js';
 import { db, saveStudioTask, deleteStudioTask } from '../services/firebase.js';
 import { showCustomDialog } from '../utils/dialog.js';
 import { formatTanggalIndo } from '../utils/helpers.js';
 import { navigateTo } from '../router/index.js';
-import { getStoredEditorTasks, saveStoredEditorTasks } from './studioUpload.js';
+import { getStoredEditorTasks, saveStoredEditorTasks, getVideoEditorsList } from './studioUpload.js';
 import { getSkeletonCards, getSkeletonTableRows } from '../utils/skeleton.js';
 
 export const studioEditorTemplate = `
@@ -23,7 +24,7 @@ export const studioEditorTemplate = `
             </div>
 
             <!-- Tabs Nav: Pembelajaran vs Podcast -->
-            <div style="display: flex; gap: 8px; border-bottom: 1px solid var(--border-color); margin-bottom: 1.25rem;">
+            <div style="display: flex; gap: 8px; border-bottom: 1px solid var(--border-color); margin-bottom: 1rem;">
                 <button type="button" class="tab-btn active" id="tab-editor-pembelajaran"
                     onclick="switchEditorTab('pembelajaran')"
                     style="padding: 10px 16px; font-weight: 700; font-size: 13px; border: none; background: none; cursor: pointer; color: #6366f1; border-bottom: 2px solid #6366f1;">
@@ -35,32 +36,58 @@ export const studioEditorTemplate = `
                 </button>
             </div>
 
-            <!-- Controls bar -->
-            <div class="control-bar" style="margin-bottom: 1rem;">
-                <div class="filters-group" style="flex: 1; flex-wrap: wrap; gap: 8px;">
+            <!-- Clickable Progres / Status Pills -->
+            <div id="editor-status-pills" style="display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.9rem;">
+                <button type="button" class="quick-pill-btn active" data-status="ALL" onclick="window.quickFilterEditorByStatus('ALL')">Semua</button>
+                <button type="button" class="quick-pill-btn" data-status="Belum Dikerjakan" onclick="window.quickFilterEditorByStatus('Belum Dikerjakan')">Belum Dikerjakan</button>
+                <button type="button" class="quick-pill-btn" data-status="Sedang Dikerjakan" onclick="window.quickFilterEditorByStatus('Sedang Dikerjakan')">Sedang Dikerjakan</button>
+                <button type="button" class="quick-pill-btn" data-status="Menunggu Review Admin" onclick="window.quickFilterEditorByStatus('Menunggu Review Admin')">Menunggu Review</button>
+                <button type="button" class="quick-pill-btn" data-status="Perlu Revisi" onclick="window.quickFilterEditorByStatus('Perlu Revisi')">Perlu Revisi</button>
+                <button type="button" class="quick-pill-btn" data-status="Selesai" onclick="window.quickFilterEditorByStatus('Selesai')">Selesai</button>
+                <button type="button" class="quick-pill-btn" data-status="OVERDUE" onclick="window.quickFilterEditorByStatus('OVERDUE')">Lewat Deadline</button>
+            </div>
+
+            <!-- Controls bar (Search, Editor, Uploader, Status, Urutkan, Mode Tampilan) -->
+            <div class="box-card" style="padding: 0.85rem; margin-bottom: 0.9rem; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; justify-content: space-between;">
                     <input type="text" id="search-editor-input" class="filter-select"
-                        placeholder="Cari judul, dosen, host, matkul..." oninput="renderStudioEditor()"
-                        style="flex: 1 1 180px; min-width: 0;">
-                    <select id="filter-editor-status" class="filter-select" onchange="renderStudioEditor()"
-                        style="flex: 1 1 140px; min-width: 0;">
-                        <option value="ALL">Semua Status</option>
+                        placeholder="Cari judul, kode MK, matkul, dosen, host, editor..." oninput="renderStudioEditor()"
+                        style="flex: 1 1 220px; min-width: 0;">
+                    <div class="view-toggle-btns">
+                        <button class="toggle-btn active" id="btn-editor-view-cards"
+                            onclick="setEditorViewMode('cards')">Kartu (Mobile)</button>
+                        <button class="toggle-btn" id="btn-editor-view-table"
+                            onclick="setEditorViewMode('table')">Tabel (Desktop)</button>
+                    </div>
+                </div>
+                <div class="editor-filter-grid">
+                    <select id="filter-editor-person" class="filter-select" onchange="renderStudioEditor()">
+                        <option value="ALL">Semua Editor</option>
+                    </select>
+                    <select id="filter-editor-uploader" class="filter-select" onchange="renderStudioEditor()">
+                        <option value="ALL">Semua Uploader</option>
+                    </select>
+                    <select id="filter-editor-status" class="filter-select" onchange="renderStudioEditor()">
+                        <option value="ALL">Semua Progres / Status</option>
                         <option value="Belum Dikerjakan">Belum Dikerjakan</option>
                         <option value="Sedang Dikerjakan">Sedang Dikerjakan</option>
                         <option value="Menunggu Review Admin">Menunggu Review Admin</option>
                         <option value="Perlu Revisi">Perlu Revisi</option>
                         <option value="Selesai">Selesai</option>
+                        <option value="OVERDUE">Melewati Deadline (Mendesak)</option>
                     </select>
-                </div>
-                <div class="view-toggle-btns">
-                    <button class="toggle-btn active" id="btn-editor-view-cards"
-                        onclick="setEditorViewMode('cards')">Kartu (Mobile)</button>
-                    <button class="toggle-btn" id="btn-editor-view-table"
-                        onclick="setEditorViewMode('table')">Tabel (Desktop)</button>
+                    <select id="filter-editor-sort" class="filter-select" onchange="renderStudioEditor()">
+                        <option value="newest">Terbaru Diupload</option>
+                        <option value="deadline_asc">Deadline Terdekat</option>
+                        <option value="deadline_desc">Deadline Terjauh</option>
+                        <option value="status">Urutkan Progres</option>
+                    </select>
                 </div>
             </div>
 
-            <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-bottom: 0.75rem;">
+            <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
                 <span id="editor-counter-label">Menampilkan 0 tugas</span>
+                <button type="button" id="btn-reset-editor-filter" onclick="window.resetEditorFilters()" class="btn-secondary" style="display: none; padding: 3px 10px; font-size: 11px;">Reset Filter</button>
             </div>
 
             <!-- Container Kartu & Tabel -->
@@ -152,12 +179,74 @@ export const studioEditorTemplate = `
                     <input type="url" id="modal-editor-input-hasil" class="form-input" placeholder="https://drive.google.com/file/d/...">
                 </div>
 
-                <!-- Admin Only Fields -->
+                <!-- Admin Only Fields: Kontrol Penuh Tugas, Jadwal & Pindah Editor -->
                 <div id="modal-editor-admin-fields"
-                    style="display: none; border-top: 1px dashed var(--border-color); padding-top: 0.85rem; margin-top: 0.85rem;">
-                    <div style="font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 0.5rem;">
-                        Kontrol Status Editor
+                    style="display: none; border-top: 1px dashed var(--border-color); padding-top: 0.95rem; margin-top: 0.85rem;">
+                    <div style="font-size: 12.5px; font-weight: 800; color: var(--primary); margin-bottom: 0.65rem; display: flex; align-items: center; gap: 6px;">
+                        <span>Kontrol Penuh Administrator (Jadwal, Tugas & Pindah Editor)</span>
                     </div>
+                    <div style="background: rgba(99, 102, 241, 0.06); border: 1px dashed rgba(99, 102, 241, 0.35); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 0.85rem;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;">
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 11px; font-weight: 700; color: #4f46e5;">Editor Ditugaskan (Pindahkan Tugas)</label>
+                                <select id="modal-editor-admin-editor" class="form-select" style="font-size: 12px;"></select>
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 11px; font-weight: 700; color: #ef4444;">Jadwal / Tenggat Deadline</label>
+                                <input type="date" id="modal-editor-admin-deadline" class="form-input" style="font-size: 12px;">
+                            </div>
+                        </div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px; line-height: 1.4;">
+                            Jika editor sebelumnya berhalangan/mangkrak, pilih editor baru di atas untuk memindahkan tugas & mengirim notifikasi penugasan otomatis ke HP editor pengganti.
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label class="form-label" style="font-size: 11px; font-weight: 700;">Judul / Topik Video</label>
+                        <input type="text" id="modal-editor-admin-judul" class="form-input" style="font-size: 12px;" placeholder="Judul materi video...">
+                    </div>
+
+                    <!-- Admin Detail Pembelajaran -->
+                    <div id="modal-editor-admin-pem-fields" style="display: none; margin-bottom: 0.75rem;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 0.65rem;">
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 11px; font-weight: 700;">Kode MK</label>
+                                <input type="text" id="modal-editor-admin-kodemk" class="form-input" style="font-size: 12px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 11px; font-weight: 700;">Mata Kuliah</label>
+                                <input type="text" id="modal-editor-admin-matkul" class="form-input" style="font-size: 12px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 11px; font-weight: 700;">Dosen Pengampu</label>
+                                <input type="text" id="modal-editor-admin-dosen" class="form-input" style="font-size: 12px;">
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 11px; font-weight: 700;">Link Storyboard (Docs / Drive)</label>
+                            <input type="url" id="modal-editor-admin-storyboard" class="form-input" style="font-size: 12px;">
+                        </div>
+                    </div>
+
+                    <!-- Admin Detail Podcast -->
+                    <div id="modal-editor-admin-pod-fields" style="display: none; margin-bottom: 0.75rem;">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px;">
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 11px; font-weight: 700;">Host Podcast</label>
+                                <input type="text" id="modal-editor-admin-host" class="form-input" style="font-size: 12px;">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0;">
+                                <label class="form-label" style="font-size: 11px; font-weight: 700;">Narasumber</label>
+                                <input type="text" id="modal-editor-admin-narasumber" class="form-input" style="font-size: 12px;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label class="form-label" style="font-size: 11px; font-weight: 700;">Link Raw Video (Google Drive)</label>
+                        <input type="url" id="modal-editor-admin-raw" class="form-input" style="font-size: 12px;">
+                    </div>
+
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 0.85rem;">
                         <div class="form-group">
                             <label class="form-label" style="font-size: 11px; font-weight: 700;">Status Task</label>
@@ -247,15 +336,106 @@ export function setEditorViewMode(mode) {
     }
 }
 
+function getTodayKeyLocal() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function isTaskOverdue(t) {
+    if (!t || !t.deadline || t.deadline === '-') return false;
+    const st = (t.status || '').trim();
+    if (st === 'Selesai' || st === 'Disetujui') return false;
+    return String(t.deadline).trim() < getTodayKeyLocal();
+}
+
+function populateEditorFilterDropdowns(tabTasks, isAdmin) {
+    const editorSelect = document.getElementById('filter-editor-person');
+    const uploaderSelect = document.getElementById('filter-editor-uploader');
+    const norm = (s) => (s || '').trim();
+
+    if (editorSelect) {
+        if (!isAdmin && state.currentUser) {
+            editorSelect.style.display = 'none';
+            editorSelect.value = 'ALL';
+        } else {
+            editorSelect.style.display = '';
+            const prevVal = editorSelect.value || 'ALL';
+            const names = new Set(getVideoEditorsList());
+            tabTasks.forEach(t => {
+                const n = norm(t.editor || t.assignedEditor || t.editorName);
+                if (n) names.add(n);
+            });
+            const sorted = Array.from(names).sort((a, b) => a.localeCompare(b, 'id'));
+            editorSelect.innerHTML = '<option value="ALL">Semua Editor</option>' +
+                sorted.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('');
+            editorSelect.value = (prevVal === 'ALL' || sorted.includes(prevVal)) ? prevVal : 'ALL';
+        }
+    }
+
+    if (uploaderSelect) {
+        const prevUp = uploaderSelect.value || 'ALL';
+        const upSet = new Set();
+        tabTasks.forEach(t => {
+            const u = norm(t.uploader);
+            if (u) upSet.add(u);
+        });
+        const sortedUps = Array.from(upSet).sort((a, b) => a.localeCompare(b, 'id'));
+        uploaderSelect.innerHTML = '<option value="ALL">Semua Uploader</option>' +
+            sortedUps.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('');
+        uploaderSelect.value = (prevUp === 'ALL' || sortedUps.includes(prevUp)) ? prevUp : 'ALL';
+    }
+}
+
+function updateEditorProgressPills(scopedTasks, activeStatus) {
+    const counts = {
+        ALL: scopedTasks.length,
+        'Belum Dikerjakan': 0,
+        'Sedang Dikerjakan': 0,
+        'Menunggu Review Admin': 0,
+        'Perlu Revisi': 0,
+        'Selesai': 0,
+        OVERDUE: 0
+    };
+    scopedTasks.forEach(t => {
+        const st = t.status || 'Belum Dikerjakan';
+        if (counts.hasOwnProperty(st)) counts[st]++;
+        if (isTaskOverdue(t)) counts.OVERDUE++;
+    });
+
+    const labels = {
+        ALL: `Semua (${counts.ALL})`,
+        'Belum Dikerjakan': `Belum (${counts['Belum Dikerjakan']})`,
+        'Sedang Dikerjakan': `Proses (${counts['Sedang Dikerjakan']})`,
+        'Menunggu Review Admin': `Review (${counts['Menunggu Review Admin']})`,
+        'Perlu Revisi': `Revisi (${counts['Perlu Revisi']})`,
+        'Selesai': `Selesai (${counts['Selesai']})`,
+        OVERDUE: `Telat (${counts.OVERDUE})`
+    };
+
+    document.querySelectorAll('#editor-status-pills .quick-pill-btn').forEach(btn => {
+        const stKey = btn.dataset.status;
+        if (labels[stKey]) btn.textContent = labels[stKey];
+        btn.classList.toggle('active', stKey === activeStatus);
+    });
+}
+
 export function renderStudioEditor() {
     const tasks = getStoredEditorTasks();
     const targetTipe = currentEditorTab === 'pembelajaran' ? 'Video Pembelajaran' : 'Video Podcast';
+    const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+    const normName = (s) => (s || '').toLowerCase().replace(/['’`]/g, "'").replace(/\s+/g, ' ').trim();
+
+    const tabTasks = tasks.filter(t => t.tipe === targetTipe);
+    populateEditorFilterDropdowns(tabTasks, isAdmin);
+
     const searchVal = (document.getElementById('search-editor-input')?.value || document.getElementById('search-editor')?.value || '').toLowerCase().trim();
     const filterStatus = document.getElementById('filter-editor-status')?.value || 'ALL';
     const filterEditor = document.getElementById('filter-editor-person')?.value || 'ALL';
-
-    const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
-    const normName = (s) => (s || '').toLowerCase().replace(/['’`]/g, "'").replace(/\s+/g, ' ').trim();
+    const filterUploader = document.getElementById('filter-editor-uploader')?.value || 'ALL';
+    const sortBy = document.getElementById('filter-editor-sort')?.value || 'newest';
 
     const editorInfoNameEl = document.getElementById('editor-info-name');
     if (editorInfoNameEl && state.currentUser) {
@@ -264,17 +444,33 @@ export function renderStudioEditor() {
             : (state.currentUser.namaLengkap || '-');
     }
 
-    const filtered = tasks.filter(t => {
-        if (t.tipe !== targetTipe) return false;
-        if (filterStatus !== 'ALL' && t.status !== filterStatus) return false;
-
+    // Tugas yang sesuai hak akses & editor/uploader terpilih (untuk hitung badge progres)
+    const scopeTasks = tabTasks.filter(t => {
         if (!isAdmin && state.currentUser) {
             const myName = normName(state.currentUser.namaLengkap);
             const ed = normName(t.editor || t.assignedEditor || t.editorName);
             if (ed !== myName) return false;
         } else if (filterEditor !== 'ALL') {
             const ed = (t.editor || t.assignedEditor || '').trim();
-            if (ed !== filterEditor) return false;
+            if (normName(ed) !== normName(filterEditor)) return false;
+        }
+        if (filterUploader !== 'ALL') {
+            if (normName(t.uploader) !== normName(filterUploader)) return false;
+        }
+        return true;
+    });
+
+    updateEditorProgressPills(scopeTasks, filterStatus);
+
+    const hasActiveFilter = Boolean(searchVal || filterStatus !== 'ALL' || (isAdmin && filterEditor !== 'ALL') || filterUploader !== 'ALL' || sortBy !== 'newest');
+    const resetBtn = document.getElementById('btn-reset-editor-filter');
+    if (resetBtn) resetBtn.style.display = hasActiveFilter ? 'inline-flex' : 'none';
+
+    const filtered = scopeTasks.filter(t => {
+        if (filterStatus === 'OVERDUE') {
+            if (!isTaskOverdue(t)) return false;
+        } else if (filterStatus !== 'ALL' && (t.status || 'Belum Dikerjakan') !== filterStatus) {
+            return false;
         }
 
         if (searchVal) {
@@ -285,9 +481,18 @@ export function renderStudioEditor() {
             const matchHost = (t.host || '').toLowerCase().includes(searchVal);
             const matchNara = (t.narasumber || '').toLowerCase().includes(searchVal);
             const matchEd = (t.editor || t.assignedEditor || '').toLowerCase().includes(searchVal);
-            if (!matchJudul && !matchKodeMk && !matchMatkul && !matchDosen && !matchHost && !matchNara && !matchEd) return false;
+            const matchUp = (t.uploader || '').toLowerCase().includes(searchVal);
+            if (!matchJudul && !matchKodeMk && !matchMatkul && !matchDosen && !matchHost && !matchNara && !matchEd && !matchUp) return false;
         }
         return true;
+    });
+
+    const statusOrder = { 'Perlu Revisi': 1, 'Menunggu Review Admin': 2, 'Belum Dikerjakan': 3, 'Sedang Dikerjakan': 4, 'Selesai': 5 };
+    filtered.sort((a, b) => {
+        if (sortBy === 'deadline_asc') return (a.deadline || '9999-99-99').localeCompare(b.deadline || '9999-99-99');
+        if (sortBy === 'deadline_desc') return (b.deadline || '').localeCompare(a.deadline || '');
+        if (sortBy === 'status') return (statusOrder[a.status || 'Belum Dikerjakan'] || 9) - (statusOrder[b.status || 'Belum Dikerjakan'] || 9);
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
     });
 
     const countEl = document.getElementById('editor-counter-label');
@@ -348,12 +553,14 @@ export function renderStudioEditor() {
                         </div>
                         ${revisiNoteBlock}
                         <div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; margin-bottom: 12px;">
-                            <span style="background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
-                                Deadline: ${formatTanggalIndo(t.deadline)}
-                            </span>
-                            <span style="background: rgba(99, 102, 241, 0.1); color: #6366f1; padding: 2px 8px; border-radius: 6px; font-weight: 700;">
+                            <button type="button" onclick="window.quickFilterEditorByStatus('${isTaskOverdue(t) ? 'OVERDUE' : (t.status || 'Belum Dikerjakan')}')"
+                                style="background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 2px 8px; border-radius: 6px; font-weight: 700; border: 1px solid ${isTaskOverdue(t) ? '#ef4444' : 'transparent'}; cursor: pointer;" title="Klik untuk filter progres">
+                                Deadline: ${formatTanggalIndo(t.deadline)}${isTaskOverdue(t) ? ' (Telat)' : ''}
+                            </button>
+                            <button type="button" ${isAdmin ? `onclick="window.quickFilterEditorByPerson('${(t.editor || t.assignedEditor || '').replace(/'/g, "\\'")}')"` : ''}
+                                style="background: rgba(99, 102, 241, 0.1); color: #6366f1; padding: 2px 8px; border-radius: 6px; font-weight: 700; border: none; cursor: ${isAdmin ? 'pointer' : 'default'};" title="${isAdmin ? 'Klik untuk filter tugas editor ini' : ''}">
                                 Editor: ${t.editor || t.assignedEditor || '-'}
-                            </span>
+                            </button>
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 8px; margin-top: auto;">
                             <div style="display: flex; gap: 6px;">
@@ -418,12 +625,18 @@ export function renderStudioEditor() {
                             <div style="font-weight: 700; font-size: 13px;">${t.judul}</div>
                         </td>
                         <td>${infoCol}</td>
-                        <td><span style="font-size: 12px; font-weight: 700; color: #6366f1;">${t.editor || t.assignedEditor || '-'}</span></td>
+                        <td>
+                            <button type="button" ${isAdmin ? `onclick="window.quickFilterEditorByPerson('${(t.editor || t.assignedEditor || '').replace(/'/g, "\\'")}')"` : ''}
+                                style="font-size: 12px; font-weight: 700; color: #6366f1; background: rgba(99, 102, 241, 0.08); padding: 3px 8px; border-radius: 6px; border: none; cursor: ${isAdmin ? 'pointer' : 'default'};">
+                                ${t.editor || t.assignedEditor || '-'}
+                            </button>
+                        </td>
                         <td style="white-space: nowrap; font-size: 12px; font-weight: 600; color: #ef4444;">${formatTanggalIndo(t.deadline)}</td>
                         <td>
-                            <span style="font-size: 11px; background: ${statusColor}18; color: ${statusColor}; border: 1px solid ${statusColor}40; padding: 2px 8px; border-radius: 12px; font-weight: 700; white-space: nowrap;">
+                            <button type="button" onclick="window.quickFilterEditorByStatus('${(t.status || 'Belum Dikerjakan').replace(/'/g, "\\'")}')"
+                                style="font-size: 11px; background: ${statusColor}18; color: ${statusColor}; border: 1px solid ${statusColor}40; padding: 2px 8px; border-radius: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;">
                                 ${t.status || 'Belum Dikerjakan'}
-                            </span>
+                            </button>
                         </td>
                         <td>${revCell}</td>
                         <td style="white-space: nowrap;">
@@ -507,6 +720,50 @@ export function openEditorTaskModal(taskId) {
     if (adminFields) {
         if (isAdmin) {
             adminFields.style.display = 'block';
+            const editorSelect = document.getElementById('modal-editor-admin-editor');
+            if (editorSelect) {
+                const activeEditors = getVideoEditorsList();
+                const otherVols = Object.keys(dataVolunteer)
+                    .filter(n => n !== 'Administrator Sistem' && !n.toLowerCase().includes('admin') && !activeEditors.includes(n))
+                    .sort((a, b) => a.localeCompare(b, 'id'));
+                const currentEd = (t.editor || t.assignedEditor || '').trim();
+                let optsHtml = `<optgroup label="Editor Video Aktif">` +
+                    activeEditors.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('') +
+                    `</optgroup><optgroup label="Volunteer Lain (Alihkan Tugas)">` +
+                    otherVols.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('') +
+                    `</optgroup>`;
+                if (currentEd && !activeEditors.includes(currentEd) && !otherVols.includes(currentEd)) {
+                    optsHtml = `<option value="${currentEd.replace(/"/g, '&quot;')}">${currentEd}</option>` + optsHtml;
+                }
+                editorSelect.innerHTML = optsHtml;
+                if (currentEd) editorSelect.value = currentEd;
+            }
+            const deadlineEl = document.getElementById('modal-editor-admin-deadline');
+            if (deadlineEl) {
+                const rawDl = (t.deadline && t.deadline !== '-') ? String(t.deadline).split('T')[0] : '';
+                deadlineEl.value = rawDl;
+            }
+            const judulEl = document.getElementById('modal-editor-admin-judul');
+            if (judulEl) judulEl.value = t.judul || '';
+            const rawEl = document.getElementById('modal-editor-admin-raw');
+            if (rawEl) rawEl.value = t.rawVideo || '';
+
+            const pemBox = document.getElementById('modal-editor-admin-pem-fields');
+            const podBox = document.getElementById('modal-editor-admin-pod-fields');
+            if (isPembelajaran) {
+                if (pemBox) pemBox.style.display = 'block';
+                if (podBox) podBox.style.display = 'none';
+                document.getElementById('modal-editor-admin-kodemk').value = t.kodeMk || '';
+                document.getElementById('modal-editor-admin-matkul').value = t.mataKuliah || '';
+                document.getElementById('modal-editor-admin-dosen').value = t.dosen || '';
+                document.getElementById('modal-editor-admin-storyboard').value = t.storyboard || '';
+            } else {
+                if (pemBox) pemBox.style.display = 'none';
+                if (podBox) podBox.style.display = 'block';
+                document.getElementById('modal-editor-admin-host').value = t.host || '';
+                document.getElementById('modal-editor-admin-narasumber').value = t.narasumber || '';
+            }
+
             document.getElementById('modal-editor-admin-status').value = t.status || 'Belum Dikerjakan';
             document.getElementById('modal-editor-admin-revisi').value = t.revisi || '-';
             document.getElementById('modal-editor-admin-note').value = t.note || '';
@@ -518,12 +775,12 @@ export function openEditorTaskModal(taskId) {
         btnDel.style.display = isAdmin ? 'inline-block' : 'none';
     }
 
-    document.getElementById('modal-editor-task').classList.add('active');
+    document.getElementById('modal-editor-task')?.classList.add('active');
     navigateTo('/studio-editor/tugas');
 }
 
 export function closeEditorTaskModal() {
-    document.getElementById('modal-editor-task').classList.remove('active');
+    document.getElementById('modal-editor-task')?.classList.remove('active');
     navigateTo('/studio-editor');
 }
 
@@ -537,13 +794,46 @@ export async function submitEditorTaskModal() {
     const hasilEditVal = document.getElementById('modal-editor-input-hasil').value.trim();
 
     t.hasilEdit = hasilEditVal;
-    let oldStatus = t.status;
-    let oldRevisi = t.revisi;
+    const oldEditor = (t.editor || t.assignedEditor || '').trim();
+    let reassigned = false;
 
     if (isAdmin) {
-        t.status = document.getElementById('modal-editor-admin-status').value;
+        const newJudul = document.getElementById('modal-editor-admin-judul')?.value.trim();
+        const newEditor = document.getElementById('modal-editor-admin-editor')?.value.trim();
+        const newDeadline = document.getElementById('modal-editor-admin-deadline')?.value.trim();
+        const newRaw = document.getElementById('modal-editor-admin-raw')?.value.trim();
+        const chosenAdminStatus = document.getElementById('modal-editor-admin-status').value;
+
+        if (newJudul) t.judul = newJudul;
+        if (newDeadline) t.deadline = newDeadline;
+        if (newRaw) t.rawVideo = newRaw;
+
+        if (t.tipe === 'Video Pembelajaran') {
+            t.kodeMk = document.getElementById('modal-editor-admin-kodemk')?.value.trim() || t.kodeMk;
+            t.mataKuliah = document.getElementById('modal-editor-admin-matkul')?.value.trim() || t.mataKuliah;
+            t.dosen = document.getElementById('modal-editor-admin-dosen')?.value.trim() || t.dosen;
+            t.storyboard = document.getElementById('modal-editor-admin-storyboard')?.value.trim() || '';
+        } else {
+            t.host = document.getElementById('modal-editor-admin-host')?.value.trim() || t.host;
+            t.narasumber = document.getElementById('modal-editor-admin-narasumber')?.value.trim() || t.narasumber;
+        }
+
         t.revisi = document.getElementById('modal-editor-admin-revisi').value.trim() || '-';
         t.note = document.getElementById('modal-editor-admin-note').value.trim();
+        t.lastEditedBy = state.currentUser?.namaLengkap || 'Admin';
+
+        if (newEditor && newEditor !== oldEditor) {
+            reassigned = true;
+            t.editor = newEditor;
+            t.assignedEditor = newEditor;
+            t.editorName = newEditor;
+            t.reassignedFrom = oldEditor;
+            t.reassignedAt = new Date().toISOString();
+            // Reset status Sedang Dikerjakan -> Belum Dikerjakan agar editor baru mendapat notifikasi penugasan
+            t.status = (chosenAdminStatus === 'Sedang Dikerjakan') ? 'Belum Dikerjakan' : chosenAdminStatus;
+        } else {
+            t.status = chosenAdminStatus;
+        }
     } else {
         const vStatusEl = document.getElementById('modal-editor-volunteer-status');
         const chosenStatus = vStatusEl ? vStatusEl.value : 'Sedang Dikerjakan';
@@ -565,7 +855,9 @@ export async function submitEditorTaskModal() {
 
     showCustomDialog({
         title: "Perubahan Disimpan",
-        message: "Data tugas video editor berhasil diperbarui!",
+        message: reassigned
+            ? `Tugas berhasil dipindahkan dari ${oldEditor || '-'} ke ${t.editor} dan jadwal telah diperbarui!`
+            : "Data tugas video editor berhasil diperbarui!",
         confirmText: "OK"
     });
 }
@@ -589,6 +881,36 @@ export async function deleteEditorTask() {
 
 export const handleDeleteEditorTask = deleteEditorTask;
 
+export function quickFilterEditorByStatus(statusVal) {
+    const el = document.getElementById('filter-editor-status');
+    if (el) {
+        el.value = (el.value === statusVal && statusVal !== 'ALL') ? 'ALL' : (statusVal || 'ALL');
+    }
+    renderStudioEditor();
+}
+
+export function quickFilterEditorByPerson(editorName) {
+    const el = document.getElementById('filter-editor-person');
+    if (el) {
+        el.value = (el.value === editorName) ? 'ALL' : (editorName || 'ALL');
+    }
+    renderStudioEditor();
+}
+
+export function resetEditorFilters() {
+    const s = document.getElementById('search-editor-input');
+    const st = document.getElementById('filter-editor-status');
+    const ed = document.getElementById('filter-editor-person');
+    const up = document.getElementById('filter-editor-uploader');
+    const so = document.getElementById('filter-editor-sort');
+    if (s) s.value = '';
+    if (st) st.value = 'ALL';
+    if (ed) ed.value = 'ALL';
+    if (up) up.value = 'ALL';
+    if (so) so.value = 'newest';
+    renderStudioEditor();
+}
+
 export function initStudioEditor() {
     window.renderStudioEditor = renderStudioEditor;
     window.switchEditorTab = switchEditorTab;
@@ -598,6 +920,9 @@ export function initStudioEditor() {
     window.submitEditorTaskModal = submitEditorTaskModal;
     window.deleteEditorTask = deleteEditorTask;
     window.handleDeleteEditorTask = handleDeleteEditorTask;
+    window.quickFilterEditorByStatus = quickFilterEditorByStatus;
+    window.quickFilterEditorByPerson = quickFilterEditorByPerson;
+    window.resetEditorFilters = resetEditorFilters;
 
     const btnPem = document.getElementById('tab-editor-pembelajaran');
     const btnPod = document.getElementById('tab-editor-podcast');

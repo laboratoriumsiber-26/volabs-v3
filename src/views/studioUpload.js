@@ -152,6 +152,33 @@ export const studioUploadTemplate = `
                     </div>
                 </div>
 
+                <!-- Admin Only: Penjadwalan Manual, Pengalihan Editor & Status -->
+                <div id="upload-admin-override-box" style="display: none; background: rgba(99, 102, 241, 0.06); border: 1px dashed rgba(99, 102, 241, 0.35); border-radius: var(--radius-sm); padding: 12px; margin-top: 1rem;">
+                    <div style="font-size: 12px; font-weight: 800; color: #4f46e5; margin-bottom: 0.6rem;">
+                        Kontrol Jadwal & Penugasan Editor (Administrator)
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 11px; font-weight: 700;">Editor Ditugaskan</label>
+                            <select id="upload-edit-editor" class="form-select" style="font-size: 12px;"></select>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 11px; font-weight: 700;">Jadwal / Deadline</label>
+                            <input type="date" id="upload-edit-deadline" class="form-input" style="font-size: 12px;">
+                        </div>
+                        <div class="form-group" id="upload-edit-status-wrap" style="margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 11px; font-weight: 700;">Status Pengerjaan</label>
+                            <select id="upload-edit-status" class="form-select" style="font-size: 12px;">
+                                <option value="Belum Dikerjakan">Belum Dikerjakan</option>
+                                <option value="Sedang Dikerjakan">Sedang Dikerjakan</option>
+                                <option value="Menunggu Review Admin">Menunggu Review Admin</option>
+                                <option value="Perlu Revisi">Perlu Revisi</option>
+                                <option value="Selesai">Selesai</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
                 <div id="upload-auto-assign-hint" style="background: rgba(245, 158, 11, 0.08); border: 1px dashed rgba(245, 158, 11, 0.4); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 11px; color: var(--text-muted); display: flex; align-items: flex-start; gap: 8px; margin-top: 1rem;">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width: 16px; height: 16px; color: #f59e0b; flex-shrink: 0; margin-top: 1px;">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -438,6 +465,53 @@ export function setUploadModalType(type) {
     }
 }
 
+function populateUploadAdminOverrideFields(task = null) {
+    const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+    const box = document.getElementById('upload-admin-override-box');
+    const editorSelect = document.getElementById('upload-edit-editor');
+    const deadlineEl = document.getElementById('upload-edit-deadline');
+    const statusWrap = document.getElementById('upload-edit-status-wrap');
+    const statusEl = document.getElementById('upload-edit-status');
+
+    if (!box) return;
+    if (!isAdmin) {
+        box.style.display = 'none';
+        return;
+    }
+
+    box.style.display = 'block';
+    if (editorSelect) {
+        const activeEditors = getVideoEditorsList();
+        const otherVols = Object.keys(dataVolunteer)
+            .filter(n => n !== 'Administrator Sistem' && !n.toLowerCase().includes('admin') && !activeEditors.includes(n))
+            .sort((a, b) => a.localeCompare(b, 'id'));
+        const currentEd = task ? (task.editor || task.assignedEditor || '').trim() : '';
+
+        let html = '';
+        if (!task) {
+            html += `<option value="AUTO">-- Otomatis (Round-Robin Adil) --</option>`;
+        }
+        html += `<optgroup label="Editor Video Aktif">` +
+            activeEditors.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('') +
+            `</optgroup><optgroup label="Volunteer Lain">` +
+            otherVols.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('') +
+            `</optgroup>`;
+        if (currentEd && !activeEditors.includes(currentEd) && !otherVols.includes(currentEd)) {
+            html = `<option value="${currentEd.replace(/"/g, '&quot;')}">${currentEd}</option>` + html;
+        }
+        editorSelect.innerHTML = html;
+        editorSelect.value = task ? (currentEd || activeEditors[0] || '') : 'AUTO';
+    }
+
+    if (deadlineEl) {
+        deadlineEl.value = (task && task.deadline && task.deadline !== '-') ? String(task.deadline).split('T')[0] : '';
+    }
+    if (statusWrap && statusEl) {
+        statusWrap.style.display = task ? 'block' : 'none';
+        statusEl.value = (task && task.status) ? task.status : 'Belum Dikerjakan';
+    }
+}
+
 export function openCreateUploadModal(tipe) {
     const targetType = tipe || currentUploadTab || 'pembelajaran';
     setUploadModalType(targetType);
@@ -449,9 +523,10 @@ export function openCreateUploadModal(tipe) {
 
     if (editIdEl) editIdEl.value = '';
     if (titleEl) titleEl.textContent = 'Upload Video Baru (Penyerahan Bahan Mentah)';
-    if (btnSubmit) btnSubmit.textContent = 'Submit & Auto-Assign Editor';
+    if (btnSubmit) btnSubmit.textContent = 'Submit & Tugaskan Editor';
     if (typeSelector) typeSelector.style.display = 'flex';
-    if (hintText) hintText.textContent = 'Setelah submit, sistem otomatis mengalokasikan tugas secara merata (round-robin) ke Editor Video dan menetapkan tenggat deadline 3-6 hari kerja.';
+    if (hintText) hintText.textContent = 'Setelah submit, sistem otomatis mengalokasikan tugas secara merata (round-robin) ke Editor Video dan menetapkan tenggat deadline 3-6 hari kerja (kecuali diatur manual oleh Admin).';
+    populateUploadAdminOverrideFields(null);
 
     const pemKodeMk = document.getElementById('upload-pem-kodemk');
     const pemMatkul = document.getElementById('upload-pem-matkul');
@@ -498,8 +573,12 @@ export function openEditUploadModal(taskId) {
     if (btnSubmit) btnSubmit.textContent = 'Simpan Perubahan';
     if (typeSelector) typeSelector.style.display = 'none';
     if (hintText) {
-        hintText.textContent = `Mode Edit: Editor (${task.editor || task.assignedEditor || '-'}) dan tenggat (${formatTanggalIndo(task.deadline)}) tetap dipertahankan.`;
+        const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+        hintText.textContent = isAdmin
+            ? `Mode Edit Admin: Anda dapat mengubah detail materi, memindahkan Editor, mengubah tenggat deadline, serta memperbarui status tugas.`
+            : `Mode Edit: Editor (${task.editor || task.assignedEditor || '-'}) dan tenggat (${formatTanggalIndo(task.deadline)}) tetap dipertahankan.`;
     }
+    populateUploadAdminOverrideFields(task);
 
     if (!isPodcast) {
         const pemKodeMk = document.getElementById('upload-pem-kodemk');
@@ -645,6 +724,11 @@ export async function submitCreateUploadModal(e) {
     const tasks = getStoredEditorTasks();
     const existingTask = editTaskId ? tasks.find(x => String(x.id) === editTaskId) : null;
 
+    const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
+    const overrideEditor = isAdmin ? (document.getElementById('upload-edit-editor')?.value || '').trim() : '';
+    const overrideDeadline = isAdmin ? (document.getElementById('upload-edit-deadline')?.value || '').trim() : '';
+    const overrideStatus = isAdmin ? (document.getElementById('upload-edit-status')?.value || '').trim() : '';
+
     if (tipe === 'pembelajaran') {
         const kodeMk = (document.getElementById('upload-pem-kodemk')?.value || '').trim();
         const matkul = (document.getElementById('upload-pem-matkul')?.value || '').trim();
@@ -674,8 +758,8 @@ export async function submitCreateUploadModal(e) {
                 lastEditedBy: uploaderName
             };
         } else {
-            const assignedEditor = autoAssignVideoEditor();
-            const deadline = generateRandomWorkingDeadline();
+            const assignedEditor = (overrideEditor && overrideEditor !== 'AUTO') ? overrideEditor : autoAssignVideoEditor();
+            const deadline = overrideDeadline || generateRandomWorkingDeadline();
             const taskId = 'ET-' + Date.now();
 
             taskObj = {
@@ -724,8 +808,8 @@ export async function submitCreateUploadModal(e) {
                 lastEditedBy: uploaderName
             };
         } else {
-            const assignedEditor = autoAssignVideoEditor();
-            const deadline = generateRandomWorkingDeadline();
+            const assignedEditor = (overrideEditor && overrideEditor !== 'AUTO') ? overrideEditor : autoAssignVideoEditor();
+            const deadline = overrideDeadline || generateRandomWorkingDeadline();
             const taskId = 'ET-' + Date.now();
 
             taskObj = {
@@ -750,6 +834,25 @@ export async function submitCreateUploadModal(e) {
         }
     }
 
+    const oldEditor = existingTask ? (existingTask.editor || existingTask.assignedEditor || '').trim() : '';
+    let reassigned = false;
+    if (existingTask && isAdmin) {
+        if (overrideEditor && overrideEditor !== 'AUTO' && overrideEditor !== oldEditor) {
+            reassigned = true;
+            taskObj.editor = overrideEditor;
+            taskObj.assignedEditor = overrideEditor;
+            taskObj.editorName = overrideEditor;
+            taskObj.reassignedFrom = oldEditor;
+            taskObj.reassignedAt = new Date().toISOString();
+        }
+        if (overrideDeadline) {
+            taskObj.deadline = overrideDeadline;
+        }
+        if (overrideStatus) {
+            taskObj.status = (reassigned && overrideStatus === 'Sedang Dikerjakan') ? 'Belum Dikerjakan' : overrideStatus;
+        }
+    }
+
     if (existingTask) {
         const idx = tasks.findIndex(x => String(x.id) === editTaskId);
         if (idx !== -1) tasks[idx] = taskObj;
@@ -762,7 +865,7 @@ export async function submitCreateUploadModal(e) {
     renderStudioUpload();
     if (typeof window.renderStudioEditor === 'function') window.renderStudioEditor();
 
-    await saveStudioTask(taskObj, { skipNotification: Boolean(existingTask) });
+    await saveStudioTask(taskObj, { skipNotification: Boolean(existingTask) && !reassigned });
     if (typeof window.renderDashboard === 'function') window.renderDashboard();
     if (typeof window.renderPelaporan === 'function') window.renderPelaporan();
 

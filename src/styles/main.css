@@ -2903,6 +2903,69 @@
     border: none;
 }
 
+/* Filter Grids (Profil, Studio Editor, Dasbor) */
+.profil-filter-grid,
+.editor-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+    width: 100%;
+}
+
+.dashboard-filter-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr;
+    gap: 0.6rem;
+    width: 100%;
+}
+
+.profil-filter-grid .form-select,
+.editor-filter-grid .filter-select,
+.dashboard-filter-grid .filter-select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+/* Clickable Quick Filter Pills */
+.quick-pill-btn {
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    padding: 0.36rem 0.72rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+.quick-pill-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.quick-pill-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(188, 48, 95, 0.25);
+}
+
+/* Clickable Dashboard Chart Breakdown Rows */
+.breakdown-item.clickable {
+    cursor: pointer;
+    padding: 4px 6px;
+    margin: -4px -6px;
+    border-radius: 8px;
+    transition: background-color 0.15s ease;
+}
+
+.breakdown-item.clickable:hover {
+    background-color: var(--bg-tertiary);
+}
+
 /* Native Mobile Proportional Scaling (Balanced Native App Sizing & Respects User Device Font Settings) */
 @media (max-width: 850px) {
     html {
@@ -2990,6 +3053,26 @@
     .control-bar,
     .filters-group {
         gap: 0.5rem !important;
+    }
+
+    .profil-filter-grid,
+    .editor-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.5rem !important;
+    }
+
+    .dashboard-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.5rem !important;
+    }
+
+    .dashboard-filter-grid > input {
+        grid-column: 1 / -1;
+    }
+
+    .quick-pill-btn {
+        font-size: 0.76rem !important;
+        padding: 0.34rem 0.64rem !important;
     }
 
     /* Mobile Layanan Cepat Grid Menu */

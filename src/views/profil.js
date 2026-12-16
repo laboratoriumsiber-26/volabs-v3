@@ -99,64 +99,69 @@ export const profilTemplate = `
             </div>
 
             <!-- Filter and Search Toolbar -->
-            <div class="card" style="padding: 1rem; margin-bottom: 1.25rem;">
-                <div
-                    style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;">
-                    <div
-                        style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; flex: 1; min-width: 0; width: 100%;">
-                        <div style="position: relative; flex: 1 1 200px; min-width: 0; width: 100%;">
-                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                                style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-light); pointer-events: none;">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                            </svg>
-                            <input type="text" id="search-profil-input" class="form-input"
-                                placeholder="Cari nama, NIM, jurusan..." oninput="renderProfilUser()"
-                                style="padding-left: 32px; font-size: 13px;">
-                        </div>
+            <div class="box-card profil-filter-box" style="margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem;">
+                <!-- Baris 1: Pencarian -->
+                <div style="position: relative; width: 100%;">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                        style="position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-light); pointer-events: none;">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                    <input type="text" id="search-profil-input" class="form-input"
+                        placeholder="Cari nama volunteer, NIM, prodi, atau email..." oninput="renderProfilUser()"
+                        style="padding-left: 34px; width: 100%; box-sizing: border-box;">
+                </div>
 
-                        <select id="filter-profil-divisi" class="form-select" onchange="renderProfilUser()"
-                            style="flex: 1 1 auto; min-width: 0; font-size: 13px;">
-                            <option value="ALL">Semua Divisi</option>
-                            <option value="Editor Video">Editor Video</option>
-                            <option value="Fotografer/Videografer">Fotografer/Videografer</option>
-                            <option value="Desain Grafis">Desain Grafis</option>
-                            <option value="Operator Podcast">Operator Podcast</option>
-                            <option value="Mentor">Mentor (Semua)</option>
-                        </select>
+                <!-- Baris 2: Dropdown Filter Rapi Bergrid -->
+                <div class="profil-filter-grid">
+                    <select id="filter-profil-divisi" class="form-select" onchange="renderProfilUser()">
+                        <option value="ALL">Semua Divisi</option>
+                        <option value="Editor Video">Editor Video</option>
+                        <option value="Fotografer/Videografer">Fotografer/Videografer</option>
+                        <option value="Desain Grafis">Desain Grafis</option>
+                        <option value="Operator Podcast">Operator Podcast</option>
+                        <option value="Mentor">Mentor (Semua)</option>
+                    </select>
 
-                        <select id="filter-profil-fakultas" class="form-select" onchange="renderProfilUser()"
-                            style="flex: 1 1 auto; min-width: 0; font-size: 13px;">
-                            <option value="ALL">Semua Fakultas</option>
-                            <option value="FITK">FITK</option>
-                            <option value="FDKI">FDKI</option>
-                            <option value="FUA">FUA</option>
-                            <option value="FEBI">FEBI</option>
-                            <option value="FASYA">FASYA</option>
-                        </select>
+                    <select id="filter-profil-fakultas" class="form-select" onchange="renderProfilUser()">
+                        <option value="ALL">Semua Fakultas</option>
+                        <option value="FITK">FITK</option>
+                        <option value="FDKI">FDKI</option>
+                        <option value="FUA">FUA</option>
+                        <option value="FEBI">FEBI</option>
+                        <option value="FASYA">FASYA</option>
+                    </select>
 
-                        <select id="filter-profil-semester" class="form-select" onchange="renderProfilUser()"
-                            style="flex: 1 1 auto; min-width: 0; font-size: 13px;">
-                            <option value="ALL">Semua Semester</option>
-                            <option value="3">Semester 3</option>
-                            <option value="4">Semester 4</option>
-                            <option value="5">Semester 5</option>
-                            <option value="7">Semester 7</option>
-                        </select>
+                    <select id="filter-profil-semester" class="form-select" onchange="renderProfilUser()">
+                        <option value="ALL">Semua Semester</option>
+                        <option value="3">Semester 3</option>
+                        <option value="4">Semester 4</option>
+                        <option value="5">Semester 5</option>
+                        <option value="7">Semester 7</option>
+                    </select>
 
-                        <select id="filter-profil-role" class="form-select" onchange="renderProfilUser()"
-                            style="flex: 1 1 auto; min-width: 0; font-size: 13px;">
-                            <option value="ALL">Semua Peran / Role</option>
-                            <option value="UPLOADER">Uploader / Content Manager</option>
-                            <option value="EDITOR">Editor Video (Aktif)</option>
-                            <option value="BOTH">Uploader & Editor</option>
-                            <option value="NONE">Relawan Reguler (Non-Studio)</option>
-                        </select>
+                    <select id="filter-profil-role" class="form-select" onchange="renderProfilUser()">
+                        <option value="ALL">Semua Peran / Role</option>
+                        <option value="UPLOADER">Uploader / Content Manager</option>
+                        <option value="EDITOR">Editor Video (Aktif)</option>
+                        <option value="BOTH">Uploader & Editor</option>
+                        <option value="NONE">Relawan Reguler (Non-Studio)</option>
+                    </select>
+                </div>
+
+                <!-- Baris 3: Quick Clickable Role Filter & Info Counter -->
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.65rem; padding-top: 0.35rem; border-top: 1px dashed var(--border-color);">
+                    <div id="profil-role-pills" style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                        <button type="button" class="quick-pill-btn active" data-role="ALL" onclick="window.setProfilRoleQuickFilter('ALL')">Semua</button>
+                        <button type="button" class="quick-pill-btn" data-role="UPLOADER" onclick="window.setProfilRoleQuickFilter('UPLOADER')">Uploader</button>
+                        <button type="button" class="quick-pill-btn" data-role="EDITOR" onclick="window.setProfilRoleQuickFilter('EDITOR')">Editor Aktif</button>
+                        <button type="button" class="quick-pill-btn" data-role="BOTH" onclick="window.setProfilRoleQuickFilter('BOTH')">Dual Role</button>
+                        <button type="button" class="quick-pill-btn" data-role="NONE" onclick="window.setProfilRoleQuickFilter('NONE')">Reguler</button>
                     </div>
-
-                    <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                    <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
                         <span id="profil-user-counter-label">Menampilkan 46 user</span>
                         <span id="profil-role-summary-label" style="color: var(--primary);"></span>
+                        <button type="button" id="btn-reset-profil-filter" onclick="window.resetProfilFilters()" class="btn-secondary" style="display: none; padding: 3px 9px; font-size: 11px;">Reset Filter</button>
                     </div>
                 </div>
             </div>
@@ -483,6 +488,14 @@ export function renderProfilUser() {
 
     const roleSummaryLabel = document.getElementById('profil-role-summary-label');
     if (roleSummaryLabel) roleSummaryLabel.textContent = `(${totalUpCount} Uploader · ${totalEdCount} Editor Aktif)`;
+
+    // Sinkronkan status aktif quick pills & tombol reset filter
+    document.querySelectorAll('#profil-role-pills .quick-pill-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.role === filterRole);
+    });
+    const hasActiveFilter = Boolean(searchVal || filterDiv !== 'ALL' || filterFak !== 'ALL' || filterSmt !== 'ALL' || filterRole !== 'ALL');
+    const resetBtn = document.getElementById('btn-reset-profil-filter');
+    if (resetBtn) resetBtn.style.display = hasActiveFilter ? 'inline-flex' : 'none';
 
     const cardsContainer = document.getElementById('profil-cards-container');
     if (cardsContainer) {
@@ -1149,9 +1162,31 @@ window.toggleEditorRoleSafe = function(encodedName, isChecked) {
     toggleEditorRole(name, isChecked);
 };
 
+export function setProfilRoleQuickFilter(roleVal) {
+    const roleSelect = document.getElementById('filter-profil-role');
+    if (roleSelect) roleSelect.value = roleVal || 'ALL';
+    renderProfilUser();
+}
+
+export function resetProfilFilters() {
+    const searchEl = document.getElementById('search-profil-input');
+    const divEl = document.getElementById('filter-profil-divisi');
+    const fakEl = document.getElementById('filter-profil-fakultas');
+    const smtEl = document.getElementById('filter-profil-semester');
+    const roleEl = document.getElementById('filter-profil-role');
+    if (searchEl) searchEl.value = '';
+    if (divEl) divEl.value = 'ALL';
+    if (fakEl) fakEl.value = 'ALL';
+    if (smtEl) smtEl.value = 'ALL';
+    if (roleEl) roleEl.value = 'ALL';
+    renderProfilUser();
+}
+
 export function initProfil() {
     window.renderProfilUser = renderProfilUser;
     window.setProfilViewMode = setProfilViewMode;
+    window.setProfilRoleQuickFilter = setProfilRoleQuickFilter;
+    window.resetProfilFilters = resetProfilFilters;
     window.openDetailProfilModal = openDetailProfilModal;
     window.showProfilDetail = openDetailProfilModal;
     window.closeDetailProfilModal = closeDetailProfilModal;
