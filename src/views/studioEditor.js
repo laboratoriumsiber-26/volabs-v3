@@ -5,7 +5,7 @@ import { db, saveStudioTask, deleteStudioTask } from '../services/firebase.js';
 import { showCustomDialog } from '../utils/dialog.js';
 import { formatTanggalIndo } from '../utils/helpers.js';
 import { navigateTo } from '../router/index.js';
-import { getStoredEditorTasks, saveStoredEditorTasks, getVideoEditorsList, recordTaskResultHistory, getTaskResultLinks, renderTaskResultLinksHtml } from './studioUpload.js';
+import { getStoredEditorTasks, saveStoredEditorTasks, getVideoEditorsList, normalizeRevisiLabel, getTaskRevisionMap, getRevisionStagesForTask, getTaskResultLinks, renderTaskResultLinksHtml } from './studioUpload.js';
 import { buildDonutChartHtml, computeVideoStatusMetrics, buildBreakdownListHtml } from './dasbor.js';
 import { getSkeletonCards, getSkeletonTableRows } from '../utils/skeleton.js';
 
@@ -188,8 +188,14 @@ export const studioEditorTemplate = `
                 </div>
 
                 <div class="form-group" style="margin-bottom: 0.85rem;">
-                    <label class="form-label" style="font-size: 12px; font-weight: 700;">Link Hasil Edit Video (Google Drive / YouTube Unlisted)</label>
+                    <label class="form-label" style="font-size: 12px; font-weight: 700;">Link Hasil Edit Awal (Google Drive / YouTube Unlisted)</label>
                     <input type="url" id="modal-editor-input-hasil" class="form-input" placeholder="https://drive.google.com/file/d/...">
+                    <div id="modal-editor-revisi-links-section" style="display: none; margin-top: 0.75rem; padding: 10px 12px; background: rgba(239, 68, 68, 0.05); border: 1px dashed rgba(239, 68, 68, 0.35); border-radius: 8px;">
+                        <div style="font-size: 11.5px; font-weight: 800; color: #b91c1c; margin-bottom: 6px;">
+                            Link Hasil Revisi (Diisi sesuai tahap revisi)
+                        </div>
+                        <div id="modal-editor-revisi-inputs-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                    </div>
                     <div id="modal-editor-history-box" style="display: none; margin-top: 8px; padding: 8px 10px; background: var(--bg-tertiary); border-radius: 8px; border: 1px solid var(--border-color);">
                         <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 5px;">Direktori Link Hasil & Riwayat Revisi:</div>
                         <div id="modal-editor-history-links" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
@@ -267,7 +273,7 @@ export const studioEditorTemplate = `
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 0.85rem;">
                         <div class="form-group">
                             <label class="form-label" style="font-size: 11px; font-weight: 700;">Status Task</label>
-                            <select id="modal-editor-admin-status" class="form-select" style="font-size: 12px;">
+                            <select id="modal-editor-admin-status" class="form-select" style="font-size: 12px;" onchange="window.handleAdminEditorStatusChange && window.handleAdminEditorStatusChange()">
                                 <option value="Belum Dikerjakan">Belum Dikerjakan</option>
                                 <option value="Sedang Dikerjakan">Sedang Dikerjakan</option>
                                 <option value="Menunggu Review Admin">Menunggu Review Admin</option>
@@ -277,7 +283,7 @@ export const studioEditorTemplate = `
                         </div>
                         <div class="form-group">
                             <label class="form-label" style="font-size: 11px; font-weight: 700;">Status Revisi</label>
-                            <input type="text" id="modal-editor-admin-revisi" class="form-input" style="font-size: 12px;" placeholder="Contoh: Revisi 1, Revisi 2, atau -">
+                            <input type="text" id="modal-editor-admin-revisi" class="form-input" style="font-size: 12px;" placeholder="Contoh: Revisi 1, Revisi 2, atau -" oninput="window.handleAdminEditorRevisiInput && window.handleAdminEditorRevisiInput()">
                         </div>
                     </div>
                     <div class="form-group">
@@ -740,7 +746,19 @@ export function openEditorTaskModal(taskId) {
         }
     }
 
-    document.getElementById('modal-editor-input-hasil').value = t.hasilEdit || '';
+    const existingMap = getTaskRevisionMap(t);
+    const activeRevInitial = normalizeRevisiLabel(t.revisi);
+    let initialHasilUrl = (t.hasilAwal || '').trim();
+    if (!initialHasilUrl && Array.isArray(t.hasilHistory)) {
+        const firstHist = t.hasilHistory.find(h => h && (!h.label || /^hasil\s*(utama|awal|terbaru)?$/i.test(String(h.label).trim())));
+        if (firstHist) initialHasilUrl = String(firstHist.url || '').trim();
+    }
+    if (!initialHasilUrl && !activeRevInitial && t.status !== 'Perlu Revisi') {
+        initialHasilUrl = (t.hasilEdit || '').trim();
+    }
+    document.getElementById('modal-editor-input-hasil').value = initialHasilUrl;
+
+    renderModalRevisionUrlInputs(t, t.revisi, existingMap);
 
     const histBox = document.getElementById('modal-editor-history-box');
     const histLinks = document.getElementById('modal-editor-history-links');
@@ -840,6 +858,83 @@ export function closeEditorTaskModal() {
     navigateTo('/studio-editor');
 }
 
+export function renderModalRevisionUrlInputs(task, revisiRaw, customMap = null) {
+    const section = document.getElementById('modal-editor-revisi-links-section');
+    const container = document.getElementById('modal-editor-revisi-inputs-container');
+    if (!section || !container) return;
+
+    // Pertahankan nilai URL yang sudah sempat diketik editor/admin
+    const liveMap = customMap ? { ...customMap } : getTaskRevisionMap(task);
+    container.querySelectorAll('.modal-editor-revisi-url-input').forEach(inp => {
+        const lbl = inp.dataset.revLabel;
+        const val = (inp.value || '').trim();
+        if (lbl && val) liveMap[lbl] = val;
+    });
+
+    const activeRev = normalizeRevisiLabel(revisiRaw);
+    const stages = getRevisionStagesForTask(
+        { ...(task || {}), revisiLinks: liveMap, revisi: activeRev || (task && task.revisi) },
+        activeRev
+    );
+
+    if (stages.length === 0) {
+        section.style.display = 'none';
+        container.innerHTML = '';
+        return;
+    }
+
+    section.style.display = 'block';
+    container.innerHTML = stages.map(stage => {
+        const isCurrentActive = activeRev && activeRev.toLowerCase() === stage.toLowerCase();
+        const savedVal = (liveMap[stage] || '').replace(/"/g, '&quot;');
+        const activeTag = isCurrentActive
+            ? `<span style="background: rgba(239, 68, 68, 0.14); color: #dc2626; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700;">Tahap Aktif</span>`
+            : '';
+        return `
+            <div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
+                    <label style="font-size: 11px; font-weight: 700; color: var(--text-main);">Link Hasil ${stage}</label>
+                    ${activeTag}
+                </div>
+                <input type="url" class="form-input modal-editor-revisi-url-input" data-rev-label="${stage.replace(/"/g, '&quot;')}"
+                    value="${savedVal}" placeholder="https://drive.google.com/... (link hasil ${stage})" style="font-size: 12px;">
+            </div>
+        `;
+    }).join('');
+}
+
+export function handleAdminEditorStatusChange() {
+    const statusEl = document.getElementById('modal-editor-admin-status');
+    const revEl = document.getElementById('modal-editor-admin-revisi');
+    const taskId = document.getElementById('modal-editor-task-id')?.value;
+    const tasks = getStoredEditorTasks();
+    const t = tasks.find(x => String(x.id) === String(taskId));
+    if (!statusEl || !revEl) return;
+
+    if (statusEl.value === 'Perlu Revisi') {
+        const curRev = normalizeRevisiLabel(revEl.value);
+        const existingMap = getTaskRevisionMap(t);
+        if (!curRev) {
+            // Pilih Revisi 1, atau lanjut ke Revisi berikutnya jika link Revisi sebelumnya sudah terisi
+            let nextIdx = 1;
+            while (existingMap[`Revisi ${nextIdx}`]) {
+                nextIdx++;
+            }
+            revEl.value = `Revisi ${nextIdx}`;
+        }
+    }
+    renderModalRevisionUrlInputs(t, revEl.value);
+}
+
+export function handleAdminEditorRevisiInput() {
+    const revEl = document.getElementById('modal-editor-admin-revisi');
+    const taskId = document.getElementById('modal-editor-task-id')?.value;
+    const tasks = getStoredEditorTasks();
+    const t = tasks.find(x => String(x.id) === String(taskId));
+    if (!revEl) return;
+    renderModalRevisionUrlInputs(t, revEl.value);
+}
+
 export async function submitEditorTaskModal() {
     const taskId = document.getElementById('modal-editor-task-id').value;
     const tasks = getStoredEditorTasks();
@@ -847,9 +942,24 @@ export async function submitEditorTaskModal() {
     if (!t) return;
 
     const isAdmin = state.currentUser && (state.currentUser.role === 'Super Admin' || state.currentUser.role === 'Admin' || state.currentUser.role === 'DPL');
-    const hasilEditVal = document.getElementById('modal-editor-input-hasil').value.trim();
+    const hasilAwalVal = document.getElementById('modal-editor-input-hasil').value.trim();
     const oldEditor = (t.editor || t.assignedEditor || '').trim();
     let reassigned = false;
+
+    // Kumpulkan semua link revisi dari kolom Revisi 1, Revisi 2, dst.
+    const revisiMap = {};
+    document.querySelectorAll('#modal-editor-revisi-inputs-container .modal-editor-revisi-url-input').forEach(inp => {
+        const lbl = normalizeRevisiLabel(inp.dataset.revLabel);
+        const val = (inp.value || '').trim();
+        if (lbl && val) revisiMap[lbl] = val;
+    });
+
+    let chosenRevisi = t.revisi || '-';
+    if (isAdmin) {
+        chosenRevisi = document.getElementById('modal-editor-admin-revisi').value.trim() || '-';
+    }
+    const activeRev = normalizeRevisiLabel(chosenRevisi);
+    const activeRevUrl = activeRev ? (revisiMap[activeRev] || '') : '';
 
     if (isAdmin) {
         const newJudul = document.getElementById('modal-editor-admin-judul')?.value.trim();
@@ -872,7 +982,10 @@ export async function submitEditorTaskModal() {
             t.narasumber = document.getElementById('modal-editor-admin-narasumber')?.value.trim() || t.narasumber;
         }
 
-        t.revisi = document.getElementById('modal-editor-admin-revisi').value.trim() || '-';
+        if (chosenAdminStatus === 'Perlu Revisi' && !activeRev) {
+            chosenRevisi = 'Revisi 1';
+        }
+        t.revisi = chosenRevisi;
         t.note = document.getElementById('modal-editor-admin-note').value.trim();
         t.lastEditedBy = state.currentUser?.namaLengkap || 'Admin';
 
@@ -883,7 +996,6 @@ export async function submitEditorTaskModal() {
             t.editorName = newEditor;
             t.reassignedFrom = oldEditor;
             t.reassignedAt = new Date().toISOString();
-            // Reset status Sedang Dikerjakan -> Belum Dikerjakan agar editor baru mendapat notifikasi penugasan
             t.status = (chosenAdminStatus === 'Sedang Dikerjakan') ? 'Belum Dikerjakan' : chosenAdminStatus;
         } else {
             t.status = chosenAdminStatus;
@@ -891,17 +1003,56 @@ export async function submitEditorTaskModal() {
     } else {
         const vStatusEl = document.getElementById('modal-editor-volunteer-status');
         const chosenStatus = vStatusEl ? vStatusEl.value : 'Sedang Dikerjakan';
-        if (hasilEditVal) {
-            t.status = 'Menunggu Review Admin';
+
+        if (activeRev) {
+            if (activeRevUrl) {
+                t.status = 'Menunggu Review Admin';
+            } else if (chosenStatus === 'Menunggu Review Admin') {
+                await showCustomDialog({
+                    title: `Link ${activeRev} Belum Diisi`,
+                    message: `Mohon isi <b>Link Hasil ${activeRev}</b> terlebih dahulu sebelum mengirim hasil ke Admin.`,
+                    confirmText: "Mengerti"
+                });
+                return;
+            } else {
+                t.status = chosenStatus;
+            }
         } else {
-            t.status = chosenStatus;
+            if (hasilAwalVal) {
+                t.status = 'Menunggu Review Admin';
+            } else if (chosenStatus === 'Menunggu Review Admin') {
+                await showCustomDialog({
+                    title: "Link Hasil Belum Diisi",
+                    message: "Mohon isi Link Hasil Edit terlebih dahulu sebelum mengirim untuk direview Admin.",
+                    confirmText: "Mengerti"
+                });
+                return;
+            } else {
+                t.status = chosenStatus;
+            }
         }
     }
 
-    if (hasilEditVal) {
-        recordTaskResultHistory(t, hasilEditVal, t.note || '');
+    const finalActiveRev = normalizeRevisiLabel(t.revisi);
+    t.hasilAwal = hasilAwalVal;
+    t.revisiLinks = revisiMap;
+
+    // Bangun ulang hasilHistory yang bersih & set hasilEdit menunjuk HANYA ke link tahap aktif
+    const updatedHistory = [];
+    if (hasilAwalVal) {
+        updatedHistory.push({ label: 'Hasil Awal', url: hasilAwalVal, updatedAt: new Date().toISOString() });
+    }
+    getRevisionStagesForTask({ ...t, revisiLinks: revisiMap }, finalActiveRev).forEach(st => {
+        if (revisiMap[st]) {
+            updatedHistory.push({ label: st, url: revisiMap[st], updatedAt: new Date().toISOString() });
+        }
+    });
+    t.hasilHistory = updatedHistory;
+
+    if (finalActiveRev || t.status === 'Perlu Revisi') {
+        t.hasilEdit = (finalActiveRev && revisiMap[finalActiveRev]) ? revisiMap[finalActiveRev] : '';
     } else {
-        t.hasilEdit = '';
+        t.hasilEdit = hasilAwalVal;
     }
 
     saveStoredEditorTasks(tasks);
@@ -983,6 +1134,8 @@ export function initStudioEditor() {
     window.quickFilterEditorByStatus = quickFilterEditorByStatus;
     window.quickFilterEditorByPerson = quickFilterEditorByPerson;
     window.resetEditorFilters = resetEditorFilters;
+    window.handleAdminEditorStatusChange = handleAdminEditorStatusChange;
+    window.handleAdminEditorRevisiInput = handleAdminEditorRevisiInput;
 
     const btnPem = document.getElementById('tab-editor-pembelajaran');
     const btnPod = document.getElementById('tab-editor-podcast');
