@@ -318,14 +318,16 @@ export function getTaskResultLinks(task) {
     const stLower = String(task.status || '').toLowerCase();
     const isInRevision = stLower.includes('revisi');
 
-    // Cari link awal secara terpisah agar tidak tertukar dengan link revisi baru
+    // Cari link awal secara terpisah agar tidak pernah hilang saat status menjadi Perlu Revisi
+    const revUrlSet = new Set(Object.values(revisiMap));
     let hasilAwal = safeUrl(task.hasilAwal);
     if (!hasilAwal) {
         const initHist = history.find(h => h && (!h.label || /^hasil\s*(utama|awal|terbaru)?$/i.test(String(h.label).trim())));
         if (initHist) hasilAwal = safeUrl(initHist.url);
     }
-    if (!hasilAwal && !activeRev && !isInRevision) {
-        hasilAwal = safeUrl(task.hasilEdit);
+    const rawEditUrl = safeUrl(task.hasilEdit);
+    if (!hasilAwal && rawEditUrl && !revUrlSet.has(rawEditUrl)) {
+        hasilAwal = rawEditUrl;
     }
 
     const versions = [];
@@ -386,15 +388,15 @@ export function renderTaskResultLinksHtml(task, { compact = false, includeRawFal
     const fontSz = compact ? '11px' : '11.5px';
 
     if (missingRevisionLabel) {
-        const archiveLinks = versions.map(v =>
-            `<a href="${escapeAttr(v.url)}" target="_blank" style="font-size: 10px; background: var(--bg-tertiary); color: var(--text-muted); border: 1px solid var(--border-color); padding: 2px 6px; border-radius: 6px; font-weight: 600; text-decoration: none; display: inline-block;" title="Arsip ${escapeAttr(v.label)}">${v.label}</a>`
+        const existingLinks = versions.map(v =>
+            `<a href="${escapeAttr(v.url)}" target="_blank" style="font-size: 10.5px; background: rgba(16, 185, 129, 0.1); color: #059669; border: 1px solid rgba(16, 185, 129, 0.35); padding: 2px 7px; border-radius: 6px; font-weight: 700; text-decoration: none; display: inline-block;" title="Buka ${escapeAttr(v.label)}">${v.label}</a>`
         ).join('');
         return `
             <div style="display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px;">
+                ${existingLinks}
                 <span style="font-size: ${fontSz}; color: #ef4444; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); padding: 2px 7px; border-radius: 6px; font-weight: 700;">
                     Belum ada hasil ${missingRevisionLabel}
                 </span>
-                ${archiveLinks}
             </div>
         `;
     }

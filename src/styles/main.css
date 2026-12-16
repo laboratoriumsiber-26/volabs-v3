@@ -2904,10 +2904,16 @@
 }
 
 /* Filter Grids (Profil, Studio Editor, Dasbor) */
-.profil-filter-grid,
-.editor-filter-grid {
+.profil-filter-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+    width: 100%;
+}
+
+.editor-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 0.6rem;
     width: 100%;
 }

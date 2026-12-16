@@ -60,11 +60,11 @@ export const studioEditorTemplate = `
                 <button type="button" class="quick-pill-btn" data-status="OVERDUE" onclick="window.quickFilterEditorByStatus('OVERDUE')">Lewat Deadline</button>
             </div>
 
-            <!-- Controls bar (Search, Editor, Uploader, Status, Urutkan, Mode Tampilan) -->
+            <!-- Controls bar (Search, Editor, Status, Urutkan, Mode Tampilan) -->
             <div class="box-card" style="padding: 0.85rem; margin-bottom: 0.9rem; display: flex; flex-direction: column; gap: 0.65rem;">
                 <div style="display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; justify-content: space-between;">
                     <input type="text" id="search-editor-input" class="filter-select"
-                        placeholder="Cari judul, kode MK, matkul, dosen, host, editor..." oninput="renderStudioEditor()"
+                        placeholder="Cari judul, kode MK, mata kuliah, dosen, host, atau editor..." oninput="renderStudioEditor()"
                         style="flex: 1 1 220px; min-width: 0;">
                     <div class="view-toggle-btns">
                         <button class="toggle-btn active" id="btn-editor-view-cards"
@@ -76,9 +76,6 @@ export const studioEditorTemplate = `
                 <div class="editor-filter-grid">
                     <select id="filter-editor-person" class="filter-select" onchange="renderStudioEditor()">
                         <option value="ALL">Semua Editor</option>
-                    </select>
-                    <select id="filter-editor-uploader" class="filter-select" onchange="renderStudioEditor()">
-                        <option value="ALL">Semua Uploader</option>
                     </select>
                     <select id="filter-editor-status" class="filter-select" onchange="renderStudioEditor()">
                         <option value="ALL">Semua Progres / Status</option>
@@ -376,7 +373,6 @@ function isTaskOverdue(t) {
 
 function populateEditorFilterDropdowns(tabTasks, isAdmin) {
     const editorSelect = document.getElementById('filter-editor-person');
-    const uploaderSelect = document.getElementById('filter-editor-uploader');
     const norm = (s) => (s || '').trim();
 
     if (editorSelect) {
@@ -396,19 +392,6 @@ function populateEditorFilterDropdowns(tabTasks, isAdmin) {
                 sorted.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('');
             editorSelect.value = (prevVal === 'ALL' || sorted.includes(prevVal)) ? prevVal : 'ALL';
         }
-    }
-
-    if (uploaderSelect) {
-        const prevUp = uploaderSelect.value || 'ALL';
-        const upSet = new Set();
-        tabTasks.forEach(t => {
-            const u = norm(t.uploader);
-            if (u) upSet.add(u);
-        });
-        const sortedUps = Array.from(upSet).sort((a, b) => a.localeCompare(b, 'id'));
-        uploaderSelect.innerHTML = '<option value="ALL">Semua Uploader</option>' +
-            sortedUps.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('');
-        uploaderSelect.value = (prevUp === 'ALL' || sortedUps.includes(prevUp)) ? prevUp : 'ALL';
     }
 }
 
@@ -457,7 +440,6 @@ export function renderStudioEditor() {
     const searchVal = (document.getElementById('search-editor-input')?.value || document.getElementById('search-editor')?.value || '').toLowerCase().trim();
     const filterStatus = document.getElementById('filter-editor-status')?.value || 'ALL';
     const filterEditor = document.getElementById('filter-editor-person')?.value || 'ALL';
-    const filterUploader = document.getElementById('filter-editor-uploader')?.value || 'ALL';
     const sortBy = document.getElementById('filter-editor-sort')?.value || 'newest';
 
     const editorInfoNameEl = document.getElementById('editor-info-name');
@@ -467,7 +449,7 @@ export function renderStudioEditor() {
             : (state.currentUser.namaLengkap || '-');
     }
 
-    // Tugas yang sesuai hak akses & editor/uploader terpilih (untuk hitung badge progres)
+    // Tugas yang sesuai hak akses & editor terpilih (untuk hitung badge progres)
     const scopeTasks = tabTasks.filter(t => {
         if (!isAdmin && state.currentUser) {
             const myName = normName(state.currentUser.namaLengkap);
@@ -476,9 +458,6 @@ export function renderStudioEditor() {
         } else if (filterEditor !== 'ALL') {
             const ed = (t.editor || t.assignedEditor || '').trim();
             if (normName(ed) !== normName(filterEditor)) return false;
-        }
-        if (filterUploader !== 'ALL') {
-            if (normName(t.uploader) !== normName(filterUploader)) return false;
         }
         return true;
     });
@@ -507,7 +486,7 @@ export function renderStudioEditor() {
         studioBreakdownEl.innerHTML = buildBreakdownListHtml(edMetrics.chartItems, edMetrics.total);
     }
 
-    const hasActiveFilter = Boolean(searchVal || filterStatus !== 'ALL' || (isAdmin && filterEditor !== 'ALL') || filterUploader !== 'ALL' || sortBy !== 'newest');
+    const hasActiveFilter = Boolean(searchVal || filterStatus !== 'ALL' || (isAdmin && filterEditor !== 'ALL') || sortBy !== 'newest');
     const resetBtn = document.getElementById('btn-reset-editor-filter');
     if (resetBtn) resetBtn.style.display = hasActiveFilter ? 'inline-flex' : 'none';
 
@@ -747,14 +726,15 @@ export function openEditorTaskModal(taskId) {
     }
 
     const existingMap = getTaskRevisionMap(t);
-    const activeRevInitial = normalizeRevisiLabel(t.revisi);
+    const revUrlSet = new Set(Object.values(existingMap));
     let initialHasilUrl = (t.hasilAwal || '').trim();
     if (!initialHasilUrl && Array.isArray(t.hasilHistory)) {
         const firstHist = t.hasilHistory.find(h => h && (!h.label || /^hasil\s*(utama|awal|terbaru)?$/i.test(String(h.label).trim())));
         if (firstHist) initialHasilUrl = String(firstHist.url || '').trim();
     }
-    if (!initialHasilUrl && !activeRevInitial && t.status !== 'Perlu Revisi') {
-        initialHasilUrl = (t.hasilEdit || '').trim();
+    // Pertahankan link hasil edit awal meskipun statusnya sudah Perlu Revisi
+    if (!initialHasilUrl && t.hasilEdit && !revUrlSet.has(String(t.hasilEdit).trim())) {
+        initialHasilUrl = String(t.hasilEdit).trim();
     }
     document.getElementById('modal-editor-input-hasil').value = initialHasilUrl;
 
@@ -1112,12 +1092,10 @@ export function resetEditorFilters() {
     const s = document.getElementById('search-editor-input');
     const st = document.getElementById('filter-editor-status');
     const ed = document.getElementById('filter-editor-person');
-    const up = document.getElementById('filter-editor-uploader');
     const so = document.getElementById('filter-editor-sort');
     if (s) s.value = '';
     if (st) st.value = 'ALL';
     if (ed) ed.value = 'ALL';
-    if (up) up.value = 'ALL';
     if (so) so.value = 'newest';
     renderStudioEditor();
 }
