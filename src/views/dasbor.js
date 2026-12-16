@@ -114,10 +114,10 @@ export const dasborTemplate = `
                     <div class="stat-desc" id="stat-konten-sub">0 Published · 0 Proses</div>
                 </div>
 
-                <!-- 2. Studio Video Editing -->
+                <!-- 2. Progres Editing Video -->
                 <div class="stat-card" onclick="(state.isCurrentUserEditor() ? switchView('studio-editor') : (state.isCurrentUserUploader() ? switchView('studio-upload') : switchView('aset-video')))" style="cursor: pointer;">
                     <div class="stat-header">
-                        <span class="stat-title">Editing Video</span>
+                        <span class="stat-title">Progres Editing Video</span>
                         <div class="stat-icon" style="color: #6366f1;">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -127,7 +127,10 @@ export const dasborTemplate = `
                         </div>
                     </div>
                     <div class="stat-value" id="stat-video-val" style="color: #6366f1;">${getSkeletonStatNumber()}</div>
-                    <div class="stat-desc" id="stat-video-sub">0 Review · 0 Selesai · 0 Proses</div>
+                    <div class="stat-desc" id="stat-video-sub">0/0 Selesai · 0 Review · 0 Proses</div>
+                    <div class="progress-track" style="height: 5px; margin-top: 8px;">
+                        <div class="progress-bar" id="stat-video-progress-bar" style="width: 0%; background: #6366f1;"></div>
+                    </div>
                 </div>
 
                 <!-- 3. Presensi Kehadiran -->
@@ -168,7 +171,8 @@ export const dasborTemplate = `
                 <!-- 1. Analitik Status Rencana Konten -->
                 <div class="box-card">
                     <div class="box-header">
-                        <h3 class="box-title">Status Rencana Konten</h3>
+                        <h3 class="box-title">Progres Rencana Konten</h3>
+                        <span id="dashboard-content-chart-badge" style="font-size: 0.75rem; font-weight: 700; color: var(--primary); background: rgba(188, 48, 95, 0.1); padding: 2px 8px; border-radius: 999px;">0 / 0 Tayang</span>
                     </div>
                     <div class="chart-breakdown-wrapper">
                         <div class="donut-chart-container" id="donut-content"></div>
@@ -178,10 +182,11 @@ export const dasborTemplate = `
                     </div>
                 </div>
 
-                <!-- 2. Analitik Status Video Editing Studio -->
+                <!-- 2. Analitik Progres Status Editing Video -->
                 <div class="box-card">
                     <div class="box-header">
-                        <h3 class="box-title">Status Video Editing Studio</h3>
+                        <h3 class="box-title">Progres Status Editing Video</h3>
+                        <span id="dashboard-editor-chart-badge" style="font-size: 0.75rem; font-weight: 700; color: #6366f1; background: rgba(99, 102, 241, 0.1); padding: 2px 8px; border-radius: 999px;">0 / 0 Selesai</span>
                     </div>
                     <div class="chart-breakdown-wrapper">
                         <div class="donut-chart-container" id="donut-editor"></div>
@@ -281,14 +286,14 @@ export const dasborTemplate = `
         </section>
 `;
 
-export function buildDonutChartHtml(items, totalCount, centerLabel = "Total") {
+export function buildDonutChartHtml(items, totalCount, centerLabel = "Total", centerValueOverride = null) {
     if (totalCount === 0) {
         return `
           <svg viewBox="0 0 100 100">
             <circle cx="50" cy="50" r="38" fill="none" stroke="var(--bg-tertiary)" stroke-width="14"></circle>
           </svg>
           <div class="donut-center-text">
-            <div class="donut-center-num">0</div>
+            <div class="donut-center-num">${centerValueOverride !== null ? centerValueOverride : '0'}</div>
             <div class="donut-center-lbl">${centerLabel}</div>
           </div>
         `;
@@ -314,10 +319,55 @@ export function buildDonutChartHtml(items, totalCount, centerLabel = "Total") {
           ${circles}
         </svg>
         <div class="donut-center-text">
-          <div class="donut-center-num">${totalCount}</div>
+          <div class="donut-center-num">${centerValueOverride !== null ? centerValueOverride : totalCount}</div>
           <div class="donut-center-lbl">${centerLabel}</div>
         </div>
     `;
+}
+
+export function computeVideoStatusMetrics(taskList = []) {
+    const list = Array.isArray(taskList) ? taskList : [];
+    const total = list.length;
+    const counts = {
+        "Selesai": list.filter(t => t.status === "Selesai" || t.status === "Disetujui").length,
+        "Menunggu Review Admin": list.filter(t => t.status === "Menunggu Review Admin" || t.status === "Siap Direview").length,
+        "Sedang Dikerjakan": list.filter(t => t.status === "Sedang Dikerjakan" || t.status === "Sedang Diedit").length,
+        "Perlu Revisi": list.filter(t => t.status === "Perlu Revisi" || t.status === "Revisi").length,
+        "Belum Dikerjakan": list.filter(t => t.status === "Belum Dikerjakan" || !t.status).length
+    };
+    const colors = {
+        "Selesai": "#10b981",
+        "Menunggu Review Admin": "#f59e0b",
+        "Sedang Dikerjakan": "#3b82f6",
+        "Perlu Revisi": "#ef4444",
+        "Belum Dikerjakan": "#64748b"
+    };
+    const chartItems = Object.keys(counts).map(k => ({
+        label: k,
+        count: counts[k],
+        color: colors[k]
+    }));
+    const done = counts["Selesai"];
+    const review = counts["Menunggu Review Admin"];
+    const donePct = total > 0 ? Math.round((done / total) * 100) : 0;
+    return { total, done, review, donePct, counts, chartItems };
+}
+
+export function buildBreakdownListHtml(items, totalCount) {
+    return (items || []).map(item => {
+        const pct = totalCount > 0 ? Math.round((item.count / totalCount) * 100) : 0;
+        return `
+          <div class="breakdown-item">
+            <div class="breakdown-info">
+              <span><span class="breakdown-legend-dot" style="background: ${item.color};"></span>${item.label}</span>
+              <span><strong>${item.count}</strong> (${pct}%)</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-bar" style="width: ${pct}%; background: ${item.color};"></div>
+            </div>
+          </div>
+        `;
+    }).join("");
 }
 
 export function setDashboardRecentFilter(filter) {
@@ -688,9 +738,11 @@ export function renderDashboard() {
     const pubKonten = state.contentPlans.filter(c => c.Status === "Published").length;
     const processKonten = totalKonten - pubKonten;
 
-    const totalEditorTasks = (state.allEditorTasks || []).length;
-    const doneEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Selesai" || t.status === "Disetujui").length;
-    const reviewEditorTasks = (state.allEditorTasks || []).filter(t => t.status === "Menunggu Review Admin" || t.status === "Siap Direview").length;
+    const videoMetrics = computeVideoStatusMetrics(state.allEditorTasks || []);
+    const totalEditorTasks = videoMetrics.total;
+    const doneEditorTasks = videoMetrics.done;
+    const reviewEditorTasks = videoMetrics.review;
+    const videoDonePct = videoMetrics.donePct;
     const processEditorTasks = Math.max(0, totalEditorTasks - doneEditorTasks - reviewEditorTasks);
 
     const todayAbsensi = filterAbsensiByDate(state.absensiList || []);
@@ -706,6 +758,7 @@ export function renderDashboard() {
     const elKontenSub = document.getElementById('stat-konten-sub');
     const elVideoVal = document.getElementById('stat-video-val');
     const elVideoSub = document.getElementById('stat-video-sub');
+    const elVideoBar = document.getElementById('stat-video-progress-bar');
     const elAbsensiVal = document.getElementById('stat-absensi-val');
     const elAbsensiSub = document.getElementById('stat-absensi-sub');
     const elJurnalVal = document.getElementById('stat-jurnal-val');
@@ -714,8 +767,9 @@ export function renderDashboard() {
     if (elKontenVal) elKontenVal.textContent = totalKonten;
     if (elKontenSub) elKontenSub.textContent = `${pubKonten} Published · ${processKonten} Proses`;
 
-    if (elVideoVal) elVideoVal.textContent = totalEditorTasks;
-    if (elVideoSub) elVideoSub.textContent = `${reviewEditorTasks} Review · ${doneEditorTasks} Selesai · ${processEditorTasks} Proses`;
+    if (elVideoVal) elVideoVal.textContent = `${videoDonePct}%`;
+    if (elVideoSub) elVideoSub.textContent = `${doneEditorTasks}/${totalEditorTasks} Selesai · ${reviewEditorTasks} Review · ${processEditorTasks} Proses`;
+    if (elVideoBar) elVideoBar.style.width = `${videoDonePct}%`;
 
     if (elAbsensiVal) elAbsensiVal.textContent = todayAbsensiCount;
     if (elAbsensiSub) elAbsensiSub.textContent = `${todayAbsensiCount} Hadir · ${totalAbsensi} Total`;
@@ -751,71 +805,30 @@ export function renderDashboard() {
         color: contentStatusColors[k] || "#64748b"
     }));
 
+    const kontenDonePct = totalKonten > 0 ? Math.round((pubKonten / totalKonten) * 100) : 0;
+    const contentBadge = document.getElementById('dashboard-content-chart-badge');
+    if (contentBadge) contentBadge.textContent = `${pubKonten} / ${totalKonten} Published`;
+
     const donutContent = document.getElementById('donut-content');
-    if (donutContent) donutContent.innerHTML = buildDonutChartHtml(contentChartItems, totalKonten, "Konten");
+    if (donutContent) donutContent.innerHTML = buildDonutChartHtml(contentChartItems, totalKonten, "Published", `${kontenDonePct}%`);
 
     const contentContainer = document.getElementById('content-breakdown-container');
     if (contentContainer) {
-        contentContainer.innerHTML = contentChartItems.map(item => {
-            const pct = totalKonten > 0 ? Math.round((item.count / totalKonten) * 100) : 0;
-            return `
-              <div class="breakdown-item">
-                <div class="breakdown-info">
-                  <span><span class="breakdown-legend-dot" style="background: ${item.color};"></span>${item.label}</span>
-                  <span><strong>${item.count}</strong> (${pct}%)</span>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-bar" style="width: ${pct}%; background: ${item.color};"></div>
-                </div>
-              </div>
-            `;
-        }).join("");
+        contentContainer.innerHTML = buildBreakdownListHtml(contentChartItems, totalKonten);
     }
 
     // ==========================================
-    // CHART 2: STATUS VIDEO EDITING STUDIO
+    // CHART 2: PROGRES STATUS EDITING VIDEO
     // ==========================================
-    const editorCounts = {
-        "Selesai": doneEditorTasks,
-        "Sedang Dikerjakan": (state.allEditorTasks || []).filter(t => t.status === "Sedang Dikerjakan" || t.status === "Sedang Diedit").length,
-        "Menunggu Review Admin": (state.allEditorTasks || []).filter(t => t.status === "Menunggu Review Admin" || t.status === "Siap Direview").length,
-        "Perlu Revisi": (state.allEditorTasks || []).filter(t => t.status === "Perlu Revisi" || t.status === "Revisi").length,
-        "Belum Dikerjakan": (state.allEditorTasks || []).filter(t => t.status === "Belum Dikerjakan" || !t.status).length
-    };
-
-    const editorStatusColors = {
-        "Selesai": "#10b981",
-        "Sedang Dikerjakan": "#3b82f6",
-        "Menunggu Review Admin": "#f59e0b",
-        "Perlu Revisi": "#ef4444",
-        "Belum Dikerjakan": "#64748b"
-    };
-
-    const editorChartItems = Object.keys(editorCounts).map(k => ({
-        label: k,
-        count: editorCounts[k],
-        color: editorStatusColors[k]
-    }));
+    const editorBadge = document.getElementById('dashboard-editor-chart-badge');
+    if (editorBadge) editorBadge.textContent = `${doneEditorTasks} / ${totalEditorTasks} Selesai`;
 
     const donutEditor = document.getElementById('donut-editor');
-    if (donutEditor) donutEditor.innerHTML = buildDonutChartHtml(editorChartItems, totalEditorTasks, "Video");
+    if (donutEditor) donutEditor.innerHTML = buildDonutChartHtml(videoMetrics.chartItems, totalEditorTasks, "Selesai", `${videoDonePct}%`);
 
     const editorContainer = document.getElementById('editor-breakdown-container');
     if (editorContainer) {
-        editorContainer.innerHTML = editorChartItems.map(item => {
-            const pct = totalEditorTasks > 0 ? Math.round((item.count / totalEditorTasks) * 100) : 0;
-            return `
-              <div class="breakdown-item">
-                <div class="breakdown-info">
-                  <span><span class="breakdown-legend-dot" style="background: ${item.color};"></span>${item.label}</span>
-                  <span><strong>${item.count}</strong> (${pct}%)</span>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-bar" style="width: ${pct}%; background: ${item.color};"></div>
-                </div>
-              </div>
-            `;
-        }).join("");
+        editorContainer.innerHTML = buildBreakdownListHtml(videoMetrics.chartItems, totalEditorTasks);
     }
 
     // ==========================================

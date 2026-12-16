@@ -6,6 +6,7 @@ import { showCustomDialog } from '../utils/dialog.js';
 import { formatTanggalIndo } from '../utils/helpers.js';
 import { navigateTo } from '../router/index.js';
 import { getStoredEditorTasks, saveStoredEditorTasks, getVideoEditorsList, recordTaskResultHistory, getTaskResultLinks, renderTaskResultLinksHtml } from './studioUpload.js';
+import { buildDonutChartHtml, computeVideoStatusMetrics, buildBreakdownListHtml } from './dasbor.js';
 import { getSkeletonCards, getSkeletonTableRows } from '../utils/skeleton.js';
 
 export const studioEditorTemplate = `
@@ -34,6 +35,18 @@ export const studioEditorTemplate = `
                     style="padding: 10px 16px; font-weight: 600; font-size: 13px; border: none; background: none; cursor: pointer; color: var(--text-muted); border-bottom: 2px solid transparent;">
                     Video Podcast
                 </button>
+            </div>
+
+            <!-- Doughnut Chart & Progres Status Editing Video -->
+            <div id="editor-progress-box" class="box-card" style="padding: 1rem 1.25rem; margin-bottom: 1rem;">
+                <div class="box-header" style="margin-bottom: 0.9rem; padding-bottom: 0.65rem;">
+                    <h3 id="editor-progress-title" class="box-title">Progres Status Editing</h3>
+                    <span id="editor-progress-summary-badge" style="font-size: 0.75rem; font-weight: 700; color: #6366f1; background: rgba(99, 102, 241, 0.1); padding: 2px 9px; border-radius: 999px;">0 / 0 Selesai</span>
+                </div>
+                <div class="chart-breakdown-wrapper">
+                    <div class="donut-chart-container" id="studio-editor-donut"></div>
+                    <div class="breakdown-list" id="studio-editor-breakdown"></div>
+                </div>
             </div>
 
             <!-- Clickable Progres / Status Pills -->
@@ -465,6 +478,28 @@ export function renderStudioEditor() {
     });
 
     updateEditorProgressPills(scopeTasks, filterStatus);
+
+    // Render Doughnut Chart & Progress Breakdown sesuai cakupan aktif (tab + filter editor)
+    const edMetrics = computeVideoStatusMetrics(scopeTasks);
+    const progTitleEl = document.getElementById('editor-progress-title');
+    if (progTitleEl) {
+        const personLabel = (!isAdmin && state.currentUser)
+            ? state.currentUser.namaLengkap
+            : (filterEditor !== 'ALL' ? filterEditor : 'Semua Editor');
+        progTitleEl.textContent = `Progres Editing (${targetTipe}) — ${personLabel}`;
+    }
+    const progBadgeEl = document.getElementById('editor-progress-summary-badge');
+    if (progBadgeEl) {
+        progBadgeEl.textContent = `${edMetrics.done} / ${edMetrics.total} Selesai (${edMetrics.donePct}%)`;
+    }
+    const studioDonutEl = document.getElementById('studio-editor-donut');
+    if (studioDonutEl) {
+        studioDonutEl.innerHTML = buildDonutChartHtml(edMetrics.chartItems, edMetrics.total, 'Selesai', `${edMetrics.donePct}%`);
+    }
+    const studioBreakdownEl = document.getElementById('studio-editor-breakdown');
+    if (studioBreakdownEl) {
+        studioBreakdownEl.innerHTML = buildBreakdownListHtml(edMetrics.chartItems, edMetrics.total);
+    }
 
     const hasActiveFilter = Boolean(searchVal || filterStatus !== 'ALL' || (isAdmin && filterEditor !== 'ALL') || filterUploader !== 'ALL' || sortBy !== 'newest');
     const resetBtn = document.getElementById('btn-reset-editor-filter');
