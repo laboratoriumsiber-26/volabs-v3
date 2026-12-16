@@ -30,6 +30,15 @@ let hasLoadedBroadcastsSnapshot = false;
 let activeFcmToken = null;
 const recentToastTimestamps = new Map();
 
+function toTimestampMs(val) {
+    if (!val) return 0;
+    if (typeof val === 'number' && !Number.isNaN(val)) return val;
+    if (typeof val.toMillis === 'function') return val.toMillis();
+    if (typeof val === 'object' && typeof val.seconds === 'number') return val.seconds * 1000;
+    const parsed = new Date(val).getTime();
+    return Number.isNaN(parsed) ? 0 : parsed;
+}
+
 function normalizeIdentity(str) {
     return String(str || '').toLowerCase().replace(/['’`]/g, "'").replace(/[^a-z0-9]/g, '').trim();
 }
@@ -80,11 +89,14 @@ export function syncUserNotifPrefs() {
                 localStorage.setItem('volabs_notif_last_read', String(syncedNotifPrefs.lastReadAt));
                 localStorage.setItem('volabs_notif_unread_ids', JSON.stringify(syncedNotifPrefs.unreadIds));
             } else {
-                syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0, unreadIds: [] };
-                localStorage.setItem('volabs_dismissed_notifs', '[]');
-                localStorage.setItem('volabs_dismissed_notifs_time', '0');
-                localStorage.setItem('volabs_notif_last_read', '0');
-                localStorage.setItem('volabs_notif_unread_ids', '[]');
+                const preservedReadAt = syncedNotifPrefs.lastReadAt || 0;
+                if (!preservedReadAt) {
+                    syncedNotifPrefs = { dismissedIds: [], dismissedBefore: 0, lastReadAt: 0, unreadIds: [] };
+                    localStorage.setItem('volabs_dismissed_notifs', '[]');
+                    localStorage.setItem('volabs_dismissed_notifs_time', '0');
+                    localStorage.setItem('volabs_notif_last_read', '0');
+                    localStorage.setItem('volabs_notif_unread_ids', '[]');
+                }
             }
             refreshNotificationCenterIfOpen();
         }, (err) => console.log("Notif prefs sync notice:", err));
@@ -987,7 +999,7 @@ function buildActiveNotificationItems(broadcastDocs = null) {
 
     bcSource.forEach(b => {
         const bId = b.id;
-        const bTime = b.timestamp || 0;
+        const bTime = toTimestampMs(b.timestamp || b.createdAt);
         if (!dismissedLocal.has(bId) && bTime > dismissedTime) {
             notifItems.push({
                 id: bId,
@@ -996,7 +1008,7 @@ function buildActiveNotificationItems(broadcastDocs = null) {
                 title: b.judul || 'Pengumuman Resmi',
                 body: b.pesan || '',
                 author: b.pengirim || 'Admin VoLabs',
-                timestamp: bTime || Date.now(),
+                timestamp: bTime,
                 createdAt: b.createdAt || new Date().toISOString(),
                 canAdminDelete: true,
                 url: '/'
@@ -1011,7 +1023,7 @@ function buildActiveNotificationItems(broadcastDocs = null) {
 
         if (isForMe || isAdmin) {
             const taskId = `task_${task.id}_${task.status}`;
-            const taskTime = task.updatedAt ? new Date(task.updatedAt).getTime() : 0;
+            const taskTime = toTimestampMs(task.updatedAt || task.createdAt);
             if (!dismissedLocal.has(taskId) && taskTime > dismissedTime) {
                 let taskTitle = `Penugasan Video: ${assignedTo || 'Volunteer'}`;
                 let taskBody = `Tugas "${task.judul || 'Materi Video'}" sedang berstatus ${task.status}.`;
@@ -1040,7 +1052,7 @@ function buildActiveNotificationItems(broadcastDocs = null) {
                     title: taskTitle,
                     body: taskBody,
                     author: task.tipe || 'Studio Video',
-                    timestamp: taskTime || Date.now(),
+                    timestamp: taskTime,
                     createdAt: task.updatedAt || new Date().toISOString(),
                     canAdminDelete: false,
                     url: '/studio-editor'
@@ -1068,6 +1080,7 @@ export function updateNotificationBadges(explicitUnreadCount = null) {
     ['header-notif-badge', 'nav-notif-dot', 'mobile-notif-dot'].forEach(elId => {
         const el = document.getElementById(elId);
         if (!el) return;
+        el.classList.toggle('has-unread', showBadge);
         if (showBadge) {
             el.textContent = label;
             el.style.display = 'inline-flex';
@@ -1121,9 +1134,14 @@ export async function renderNotificationCenter() {
     let notifItems = buildActiveNotificationItems(bcList);
     const viewEl = document.getElementById('view-notifikasi');
     const isViewOpen = (viewEl && viewEl.classList.contains('active')) || state.currentView === 'notifikasi';
-    if (!isViewOpen) {
-        updateNotificationBadges();
+    if (isViewOpen) {
+        const maxTs = notifItems.reduce((m, item) => Math.max(m, item.timestamp || 0), 0);
+        if (maxTs > (syncedNotifPrefs.lastReadAt || 0)) {
+            syncedNotifPrefs.lastReadAt = Math.max(Date.now(), maxTs);
+            persistUserNotifPrefs();
+        }
     }
+    updateNotificationBadges();
 
     // Filter berdasarkan Tab
     if (currentNotifCenterTab === 'personal') {
@@ -1258,9 +1276,27 @@ export function navigateToTargetFromNotif(url, explicitTaskId = '', explicitTask
 
 export async function handleNotifItemClick(url, taskId = '', taskTipe = '', notifId = '') {
     if (notifId) {
-        const unreadList = syncedNotifPrefs.unreadIds || [];
-        if (unreadList.includes(notifId)) {
-            syncedNotifPrefs.unreadIds = unreadList.filter(id => id !== notifId);
+        const unreadSet = new Set(syncedNotifPrefs.unreadIds || []);
+        let changed = false;
+        if (unreadSet.has(notifId)) {
+            unreadSet.delete(notifId);
+            syncedNotifPrefs.unreadIds = [...unreadSet];
+            changed = true;
+        }
+        const activeItems = buildActiveNotificationItems();
+        const clicked = activeItems.find(x => x.id === notifId);
+        if (clicked && (clicked.timestamp || 0) > (syncedNotifPrefs.lastReadAt || 0)) {
+            const lastRead = syncedNotifPrefs.lastReadAt || 0;
+            activeItems.forEach(x => {
+                if (x.id !== notifId && (x.timestamp || 0) > lastRead && (x.timestamp || 0) <= clicked.timestamp) {
+                    unreadSet.add(x.id);
+                }
+            });
+            syncedNotifPrefs.unreadIds = [...unreadSet].slice(-150);
+            syncedNotifPrefs.lastReadAt = Math.max(lastRead, clicked.timestamp);
+            changed = true;
+        }
+        if (changed) {
             updateNotificationBadges();
             persistUserNotifPrefs();
         }
@@ -1271,12 +1307,24 @@ export async function handleNotifItemClick(url, taskId = '', taskTipe = '', noti
 export async function toggleNotifUnread(notifId, event) {
     if (event) event.stopPropagation();
     if (!notifId) return;
+    const activeItems = buildActiveNotificationItems();
+    const targetItem = activeItems.find(x => x.id === notifId);
+    const lastRead = syncedNotifPrefs.lastReadAt || 0;
     const unreadSet = new Set(syncedNotifPrefs.unreadIds || []);
-    const willBeUnread = !unreadSet.has(notifId);
-    if (willBeUnread) {
-        unreadSet.add(notifId);
-    } else {
+    const isCurrentlyUnread = unreadSet.has(notifId) || (targetItem && (targetItem.timestamp || 0) > lastRead);
+
+    if (isCurrentlyUnread) {
         unreadSet.delete(notifId);
+        if (targetItem && (targetItem.timestamp || 0) > lastRead) {
+            activeItems.forEach(x => {
+                if (x.id !== notifId && (x.timestamp || 0) > lastRead && (x.timestamp || 0) <= targetItem.timestamp) {
+                    unreadSet.add(x.id);
+                }
+            });
+            syncedNotifPrefs.lastReadAt = Math.max(lastRead, targetItem.timestamp);
+        }
+    } else {
+        unreadSet.add(notifId);
     }
     syncedNotifPrefs.unreadIds = [...unreadSet].slice(-150);
     updateNotificationBadges();
