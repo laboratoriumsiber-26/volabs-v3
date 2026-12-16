@@ -3446,10 +3446,6 @@
         padding: 0.3rem 0.52rem !important;
     }
 
-    #dashboard-progress-table-card {
-        padding: 0.9rem 0.8rem !important;
-    }
-
     .pelaporan-header-bar > div {
         width: 100%;
         justify-content: space-between;
@@ -3495,7 +3491,46 @@
     }
 
     #view-studio-editor-detail .subview-card-form {
-        padding: 0.9rem 0.8rem !important;
+        padding: 0 !important;
+    }
+
+    /* Mobile Design Principle: Anti "Shapes in Shapes"
+       Ratakan wrapper luar (filter box, kontainer kartu, dan subview-card-form) di HP
+       agar tidak terjadi kotak di dalam kotak dan konten punya ruang baca maksimal. */
+    #dashboard-progress-table-card,
+    #view-notifikasi > .box-card,
+    #absensi-monitor.box-card,
+    #absensi-form.box-card,
+    #view-studio-editor > .box-card:not(#editor-progress-box),
+    .profil-filter-box,
+    #view-pelaporan > .box-card:first-of-type,
+    .subview-card-form {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+    }
+
+    #view-notifikasi > .box-card > div:first-child {
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        margin-bottom: 0.75rem;
+        padding: 3px 6px !important;
+    }
+
+    #view-notifikasi > .box-card > div:nth-child(2) {
+        padding: 0 !important;
+    }
+
+    #view-profil-user-detail .subview-card-form > div:first-child {
+        border-radius: 14px !important;
+        margin-bottom: 0.85rem !important;
+    }
+
+    #view-profil-user-detail .subview-card-form > div:nth-child(2) {
+        padding: 0 !important;
+        gap: 0.75rem !important;
     }
 }
 
