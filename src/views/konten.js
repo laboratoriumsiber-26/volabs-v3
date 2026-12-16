@@ -244,12 +244,12 @@ export const kontenTemplate = `
                         </div>
                     </div>
 
-                    <!-- Row 3.5: Kinerja SKP & Foto Bukti -->
+                    <!-- Row 3.5: Sasaran Kinerja Relawan & Foto Bukti -->
                     <div class="form-grid-2">
                         <div class="form-group">
-                            <label for="field-skp">Sasaran Kerja *</label>
+                            <label for="field-skp">Sasaran Kinerja Relawan *</label>
                             <select id="field-skp" class="form-select" required onchange="handleSkpChange()">
-                                <option value="-">-- Pilih Sasaran Kerja --</option>
+                                <option value="-">-- Pilih Sasaran Kinerja Relawan --</option>
                                 <option value="Editing Video">Editing Video</option>
                                 <option value="Desain Grafis">Desain Grafis</option>
                                 <option value="Modul Pembelajaran Digital">Modul Pembelajaran Digital</option>

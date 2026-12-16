@@ -219,10 +219,10 @@ export const dasborTemplate = `
                     </div>
                 </div>
 
-                <!-- 3. Analitik Sasaran Kerja (SKP Relawan) -->
+                <!-- 3. Analitik Sasaran Kinerja Relawan -->
                 <div class="box-card">
                     <div class="box-header">
-                        <h3 class="box-title">Sasaran Kinerja Relawan (SKP)</h3>
+                        <h3 class="box-title">Sasaran Kinerja Relawan</h3>
                     </div>
                     <div class="chart-breakdown-wrapper">
                         <div class="donut-chart-container" id="donut-skp"></div>
@@ -903,7 +903,7 @@ export function renderDashboard() {
     }
 
     // ==========================================
-    // CHART 3: SASARAN KERJA (SKP RELAWAN)
+    // CHART 3: SASARAN KINERJA RELAWAN
     // ==========================================
     const skpCounts = {
         "Editing Video": totalEditorTasks,
@@ -911,19 +911,17 @@ export function renderDashboard() {
         "Produksi Podcast": 0,
         "Video Pembelajaran": 0,
         "Modul Pembelajaran Digital": 0,
-        "Pembuatan Konten Kreatif": 0
+        "Pembuatan Konten Kreatif": 0,
+        "Penulisan Artikel Ilmiah": 0
     };
 
     state.contentPlans.forEach(c => {
         const skp = c["SKP/KKN"];
-        if (skp && skpCounts[skp] !== undefined) skpCounts[skp]++;
-        else if (skp === "Editing Video") skpCounts["Editing Video"]++;
-        else skpCounts["Pembuatan Konten Kreatif"]++;
-    });
-
-    (state.allEditorTasks || []).forEach(t => {
-        if (t.tipe === 'Video Pembelajaran') skpCounts["Video Pembelajaran"]++;
-        else if (t.tipe === 'Produksi Podcast') skpCounts["Produksi Podcast"]++;
+        if (skp && skp !== "-" && skpCounts[skp] !== undefined) {
+            skpCounts[skp]++;
+        } else {
+            skpCounts["Pembuatan Konten Kreatif"]++;
+        }
     });
 
     const skpColors = {
@@ -932,7 +930,8 @@ export function renderDashboard() {
         "Produksi Podcast": "#f59e0b",
         "Video Pembelajaran": "#3b82f6",
         "Modul Pembelajaran Digital": "#8b5cf6",
-        "Pembuatan Konten Kreatif": "#10b981"
+        "Pembuatan Konten Kreatif": "#10b981",
+        "Penulisan Artikel Ilmiah": "#06b6d4"
     };
 
     const skpList = Object.keys(skpCounts);
@@ -944,7 +943,7 @@ export function renderDashboard() {
     }));
 
     const donutSkp = document.getElementById('donut-skp');
-    if (donutSkp) donutSkp.innerHTML = buildDonutChartHtml(skpChartItems, totalSkp, "SKP");
+    if (donutSkp) donutSkp.innerHTML = buildDonutChartHtml(skpChartItems, totalSkp, "Total");
 
     const skpContainer = document.getElementById('skp-breakdown-container');
     if (skpContainer) {

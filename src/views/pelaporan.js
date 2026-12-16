@@ -84,9 +84,9 @@ export const pelaporanTemplate = `
                         </select>
                     </div>
                     <div class="form-group">
-                        <label for="filter-lapor-skp">Sasaran Kerja</label>
+                        <label for="filter-lapor-skp">Sasaran Kinerja Relawan</label>
                         <select id="filter-lapor-skp" class="form-select" onchange="renderPelaporan()">
-                            <option value="Semua SKP">Semua Sasaran Kerja</option>
+                            <option value="Semua SKP">Semua Sasaran Kinerja Relawan</option>
                             <option value="Editing Video">Editing Video</option>
                             <option value="Desain Grafis">Desain Grafis</option>
                             <option value="Modul Pembelajaran Digital">Modul Pembelajaran Digital</option>
@@ -107,7 +107,7 @@ export const pelaporanTemplate = `
                             <th style="padding: 10px; text-align: left;">Tanggal</th>
                             <th style="padding: 10px; text-align: left;">PIC</th>
                             <th style="padding: 10px; text-align: left;">Bulan</th>
-                            <th style="padding: 10px; text-align: left;">Sasaran Kerja</th>
+                            <th style="padding: 10px; text-align: left;">Sasaran Kinerja Relawan</th>
                             <th style="padding: 10px; text-align: left;">Deskripsi Konten / Pekerjaan</th>
                             <th style="padding: 10px; text-align: center;">Evidence / Hasil</th>
                             <th style="padding: 10px; text-align: center;">Aksi</th>
