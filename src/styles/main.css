@@ -3419,17 +3419,31 @@
 
     /* Bottom Navigation */
     .bottom-nav {
-        padding-top: 0.42rem !important;
-        padding-bottom: calc(0.82rem + env(safe-area-inset-bottom, 0.5rem)) !important;
+        padding-top: 0.55rem !important;
+        padding-bottom: calc(0.95rem + env(safe-area-inset-bottom, 0.55rem)) !important;
+    }
+
+    .bottom-nav .nav-item {
+        padding: 0.42rem 0.15rem !important;
+        gap: 4px !important;
     }
 
     .bottom-nav .nav-item svg {
-        width: 21px !important;
-        height: 21px !important;
+        width: 24px !important;
+        height: 24px !important;
     }
 
     .bottom-nav .nav-item > span:not(.notif-count-badge) {
-        font-size: 0.65rem !important;
+        font-size: 0.74rem !important;
+    }
+
+    .bottom-nav #nav-item-notifikasi #nav-notif-dot {
+        top: 3px !important;
+        right: calc(50% - 18px) !important;
+        min-width: 16px !important;
+        height: 16px !important;
+        font-size: 9.5px !important;
+        line-height: 16px !important;
     }
 
     /* Mobile Directory & Cards Consistency (Zero Horizontal Scroll) */
